@@ -1,3 +1,8 @@
+# v1.1.0-rc3
+
+- Pocket 2012: optional reversible classic face shading, cooler sky and short distance haze, original captured water, no modern grain or ripples. See docs/POCKET_2012.md.
+- Minecraft producer 0.8.7 unchanged; Blender add-on 1.11.3. Visual approximation using existing textures, not historical assets.
+
 ## v1.1.0-rc2 (development candidate)
 - Experimental actual geometry reduction on a second, separate render copy for compatible horizontal grass/bedrock with recorded texture orientation.
 - Preserves the original editable scene and first optimized copy. Dynamic or protected columns are excluded.

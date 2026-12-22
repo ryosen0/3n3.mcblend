@@ -1,7 +1,7 @@
 # Getting started with 3n3.mcblend
 
 This integrated development candidate contains Minecraft exporter **0.8.7**
-and Blender add-on **1.11.2**. Candidate builds are experimental. Do not
+and Blender add-on **1.11.3**. Candidate builds are experimental. Do not
 overwrite your existing project or a working game profile.
 
 ## 1. Install
@@ -18,7 +18,7 @@ is the supported test target; Render Optimization requires Blender 5.3+.
 3. If installing manually, remove the previous MCBlend JAR from that profile,
    place `mcblend-0.8.7.jar` in its mods folder, then use Blender **Edit →
    Preferences → Add-ons → Install from Disk** to select
-   `worldbridge_importer-1.11.2.zip`. Enable 3n3.mcblend / WorldBridge.
+   `worldbridge_importer-1.11.3.zip`. Enable 3n3.mcblend / WorldBridge.
 
 ## 2. Capture one shot from Flashback
 
@@ -131,3 +131,7 @@ See [Actual Geometry Reduction](GREEDY_TERRAIN.md).
   takes use `/worldbridge shot take` and Blender **Camera Takes → Load Selected**.
 - For diagnostics, run `python tools/validate_export.py path/to/export`.
   This checks export data, not complete rendering or live playback.
+
+### Pocket 2012 look
+
+For the optional greedy geometry pass, optimize the separate render copy **before** applying Pocket 2012. Then choose Pocket 2012 in Lighting and Camera Look and apply it. Lower Classic Face Shading to zero to use your own lighting. See [Pocket 2012](POCKET_2012.md).

@@ -6,10 +6,11 @@ from bpy.props import BoolProperty, EnumProperty, FloatProperty, FloatVectorProp
 
 
 PRESETS = {
-    'POCKET': dict(sun=1.65, angle=3.0, elevation=42, azimuth=35, ambient=.48,
-                   sky=(.41,.63,.94), light=(1,.88,.68), water=1., water_color=(.038,.24,.62),
-                   rough=.36, clarity=.30, waves=.035, speed=.21, mist=.27, mist_color=(.49,.68,.91),
-                   far=115, sat=1.10, exposure=.10, grain=.13, soften=.11),
+    'POCKET': dict(sun=.65, angle=.8, elevation=60, azimuth=35, ambient=.55,
+                   sky=(.35,.48,.96), light=(1,1,1), water=0., water_color=(.038,.24,.62),
+                   rough=1., clarity=0., waves=0., speed=.21, mist=1., mist_color=(.35,.48,.96),
+                   mist_start=18, far=64, sat=1.0, exposure=0., grain=0., soften=0.,
+                   classic_faces=1., classic_brightness=.43),
     'DAYLIGHT': dict(sun=2.65, angle=5.0, elevation=53, azimuth=30, ambient=.78,
                    sky=(.55,.77,1), light=(1,.96,.82), water=1., water_color=(.028,.32,.68),
                    rough=.26, clarity=.48, waves=.047, speed=.29, mist=.06, mist_color=(.65,.82,.98),
@@ -331,7 +332,10 @@ def sync(state, scene):
             mat['mcblend_wave_speed']=state.speed if mat.get('wb_look_wave_fps_aware') else state.speed*scene.render.fps_base/scene.render.fps
             _find(tree,'Water tint blend').inputs[0].default_value=state.water_tint
             shader.inputs['Emission Strength'].default_value=state.water_glow
-    if shot:_surface_sync(shot,state)
+    if shot:
+        _surface_sync(shot,state)
+        from . import pocket
+        state.classic_count=pocket.sync(_surface_materials(shot),state.classic_faces,state.classic_brightness)
     if state.owned_world:
         if state.use_sky:
             scene.world=state.owned_world
@@ -346,11 +350,16 @@ def sync(state, scene):
         grade=_find(tree,'Colour and exposure')
         grade.inputs['Saturation'].default_value=state.sat
         grade.inputs['Value'].default_value=2**state.exposure
-        _find(tree,'Lens softness').inputs['Size'].default_value=(2.0*state.soften,)*2
+        blur=_find(tree,'Lens softness')
+        if isinstance(blur.inputs['Size'].default_value,float):
+            # Legacy compositor blur uses pixel dimensions and a scalar multiplier.
+            blur.size_x=blur.size_y=round(2.0*state.soften)
+            blur.inputs['Size'].default_value=1.0
+        else:blur.inputs['Size'].default_value=(2.0*state.soften,)*2
         fog=_find(tree,'Haze distance')
         scale=float(shot.get('wb_scale',1)) if shot else 1
-        fog.inputs['From Min'].default_value=8*scale
-        fog.inputs['From Max'].default_value=max(9,state.far)*scale
+        fog.inputs['From Min'].default_value=min(state.mist_start,state.far-1)*scale
+        fog.inputs['From Max'].default_value=max(state.mist_start+1,state.far)*scale
         fog.inputs['To Max'].default_value=state.mist
         _find(tree,'Distance haze').inputs[2].default_value=(*state.mist_color,1)
         _find(tree,'Film grain strength').inputs[0].default_value=state.grain
@@ -370,7 +379,7 @@ def col(name, default):
 
 class MCBLEND_PG_look(bpy.types.PropertyGroup):
     preset: EnumProperty(name='Look',items=[
-        ('POCKET','Pocket 2012','Nostalgic soft edges, blue haze and calm water'),
+        ('POCKET','Pocket 2012','Classic pixel face shading, cold sky and short distance fog'),
         ('CINEMA','Cinema','Directional lighting, clearer water and a clean camera'),
         ('DAYLIGHT','Daylight','Clean vibrant editing look without grain or softness'),
         ('GOLDEN','Golden Hour','Warm sunset lighting'),
@@ -383,6 +392,11 @@ class MCBLEND_PG_look(bpy.types.PropertyGroup):
     block_glow: num("Block Emission",3.0,0,20)
     water_tint: num("Water Tint Strength",.67,0,1)
     water_glow: num("Water Emission",.24,0,2)
+
+    classic_faces: num("Classic Face Shading",0.,0,1)
+    classic_brightness: num("Classic Face Brightness",.32,.05,2.)
+    classic_count: bpy.props.IntProperty(default=0,options={'HIDDEN'})
+    mist_start: num("Haze Start (blocks)",8,0,4095)
 
     advanced: BoolProperty(name='Fine Tuning',default=False)
     use_camera: BoolProperty(name='Camera Effects',default=True,update=_update)
@@ -428,6 +442,7 @@ class MCBLEND_OT_apply_look(bpy.types.Operator):
             bpy.ops.mcblend.disable_look()
         state.active=False
         state.water_tint=.67;state.water_glow=.24
+        state.classic_faces=0.;state.classic_brightness=.32;state.mist_start=8
         for k,v in PRESETS[state.preset].items():setattr(state,k,v)
         count=install(scene,selected(scene))
         self.report({'INFO'},'Look applied' if count else 'Look applied. No water in this region.')
@@ -449,7 +464,10 @@ class MCBLEND_OT_disable_look(bpy.types.Operator):
             if node:node.inputs[0].default_value=0
         shot=state.owned_shot
         if shot:
-            for mat in _surface_materials(shot):_surface_restore(mat)
+            from . import pocket
+            for mat in _surface_materials(shot):
+                _surface_restore(mat);pocket.restore(mat)
+            state.classic_count=0
             state.surface_count=0
             for c in shot.children:
                 if c.get('wb_look_lighting'):
@@ -488,11 +506,17 @@ class MCBLEND_PT_look(bpy.types.Panel):
         if state.advanced:
             for title,keys in [('Lighting',('angle','elevation','azimuth','light','use_sky','ambient','sky')),
                                ('Water',('water_color','water_tint','rough','clarity','waves','speed','water_glow')),
-                               ('Camera',('use_camera','mist_color','far','sat','exposure','soften'))]:
+                               ('Camera',('use_camera','mist_color','mist_start','far','sat','exposure','soften'))]:
                 box=layout.box()
                 box.label(text=title)
                 for key in keys:box.prop(state,key)
         box=layout.box()
+        box.label(text='Classic Pocket face shading')
+        box.prop(state,'classic_faces')
+        if state.classic_faces>0:
+            box.prop(state,'classic_brightness')
+            box.label(text=f'Captured materials: {state.classic_count}')
+            box.label(text='Lower blend to use custom lights', icon='INFO')
         box.prop(state,'surface_controls')
         if state.surface_controls:
             box.label(text=f"Materials: {state.surface_count}")

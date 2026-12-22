@@ -1,7 +1,7 @@
 bl_info = {
     "name": "3n3.mcblend / WorldBridge",
     "author": "3n3",
-    "version": (1, 11, 2),
+    "version": (1, 11, 3),
     "blender": (4, 5, 0),
     "location": "3D View > Sidebar > MCBlend; File > Import > 3n3.mcblend Scene",
     "description": "Import wbridge v1 block geometry exports and animated Flashback camera tracks",
