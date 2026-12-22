@@ -1,3 +1,8 @@
+## RC6 (development candidate)
+- Add source-backed region streaming without lossy geometry replacement, preserving resource packs and dynamic sections.
+- Anchor the Blender origin to recorded first-frame player feet, with explicit fallback and shared camera/take transforms.
+- Native Blender 5.3.1 synthetic and existing captured replay QA passed; new live producer capture and full v1.1 feature validation remain pending.
+
 ## v1.0.1 RC5 (source candidate)
 - Wide exports guarantee loaded full geometry radius >= 16 at full dimension height, with explicit missing/limit report and no silent detail fallback.
 - Budgeted paused source fingerprints and bounded frame-zero reconciliation; queue backpressure.

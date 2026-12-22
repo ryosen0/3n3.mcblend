@@ -112,8 +112,31 @@ def _prepare_arrays(data, scale, chunk_origin=None, world_relative=False, grass_
     return pos, uv, col, normals, data["material"], emission
 
 
+def add_chunk_object(manifest_path, manifest, ch, scale, offset, materials, target, water_sprites=None, grass_overlays=None):
+    """Use exactly the existing WBC arrays and terrain shader slots, no UV rebaking."""
+    base=Path(manifest_path).parent
+    cx,cy,cz=(int(ch[k]) for k in ('cx','cy','cz'))
+    data=read_wbc(export_asset(base,ch['file']))
+    if data['quad_count']!=ch['quads']:
+        raise ValueError(f"Manifest chunk count mismatch: {ch['file']}")
+    sprites=manifest.get('sprites',[])
+    water=water_sprites if water_sprites is not None else np.asarray([i for i,n in enumerate(sprites) if n in ('minecraft:block/water_still','minecraft:block/water_flow','minecraft:block/water_overlay')],np.uint16)
+    grass=grass_overlays if grass_overlays is not None else np.asarray([i for i,n in enumerate(sprites) if n=='minecraft:block/grass_block_side_overlay'],np.uint16)
+    pos,uv,col,normals,mat,emission=_prepare_arrays(data,scale,grass_overlays=grass)
+    mesh=_mesh_from_quads(f"WB {base.name} {cx}_{cy}_{cz}",pos,uv,col,normals,mat,materials,emission=emission,water=np.isin(data['sprite'],water))
+    obj=bpy.data.objects.new(f'chunk_{cx}_{cy}_{cz}',mesh)
+    origin=np.array([cx*16.0,cy*16.0,cz*16.0],dtype=np.float32)
+    obj.location=tuple(((origin@BASIS.T)*scale+offset).tolist())
+    obj['wb_format_version']=int(manifest.get('version',1))
+    obj['wb_source']=manifest.get('source','');obj['wb_manifest']=str(manifest_path)
+    obj['wb_cx']=cx;obj['wb_cy']=cy;obj['wb_cz']=cz
+    if 'wb_lod_tier' in target:obj['wb_lod']=target['wb_lod_tier']
+    target.objects.link(obj)
+    return obj
+
+
 def import_manifest(manifest_path, scale=1.0, offset=(0.0, 0.0, 0.0), mode="CHUNKS", emissive_strength=3.0, pack_atlas=False,
-                    group_lods=False):
+                    group_lods=False, included_sections=None):
     t0 = time.perf_counter()
     manifest_path = Path(manifest_path).resolve()
     base = manifest_path.parent
@@ -138,6 +161,14 @@ def import_manifest(manifest_path, scale=1.0, offset=(0.0, 0.0, 0.0), mode="CHUN
     source = manifest.get("source", "")
     version = int(manifest.get("version", 1))
     chunks = manifest.get("chunks", [])
+    from .region_stream import key, manifest_digest
+    collection["wb_region_manifest_sha256"]=manifest_digest(manifest_path)
+    collection["wb_region_source_sections"]=len(chunks)
+    collection["wb_mesh_mode"]=mode
+    for i, material in enumerate(materials): collection[f"wb_region_material_{i}"]=material
+    if included_sections is not None:
+        chunks=[c for c in chunks if key(c) in included_sections]
+    collection["wb_region_loaded_sections"]=len(chunks)
     water_sprites = np.asarray([i for i,n in enumerate(manifest.get("sprites", []))
                                 if n in ("minecraft:block/water_still", "minecraft:block/water_flow", "minecraft:block/water_overlay")],
                                dtype=np.uint16)
@@ -224,27 +255,9 @@ def import_manifest(manifest_path, scale=1.0, offset=(0.0, 0.0, 0.0), mode="CHUN
             objects.append(obj)
     else:
         for ch in chunks:
-            cx, cy, cz = int(ch["cx"]), int(ch["cy"]), int(ch["cz"])
-            data = read_wbc(export_asset(base, ch["file"]))
-            if data["quad_count"] != ch["quads"]:
-                raise ValueError(f"Manifest chunk count mismatch: {ch['file']}")
-            pos, uv, col, normals, mat, emission = _prepare_arrays(data, scale, None, world_relative=False, grass_overlays=grass_overlays)
-            mesh = _mesh_from_quads(f"WB {export_name} {cx}_{cy}_{cz}", pos, uv, col, normals, mat, materials, emission=emission, water=is_water(data))
-            obj = bpy.data.objects.new(f"chunk_{cx}_{cy}_{cz}", mesh)
-            origin = np.array([cx * 16.0, cy * 16.0, cz * 16.0], dtype=np.float32)
-            obj.location = tuple(((origin @ BASIS.T) * scale + offset).tolist())
-            obj["wb_format_version"] = version
-            obj["wb_source"] = source
-            obj["wb_manifest"] = str(manifest_path)
-            obj["wb_cx"] = cx
-            obj["wb_cy"] = cy
-            obj["wb_cz"] = cz
-            target = group_for(ch)
-            if target != collection:
-                obj["wb_lod"] = target["wb_lod_tier"]
-            target.objects.link(obj)
+            obj=add_chunk_object(manifest_path,manifest,ch,scale,offset,materials,group_for(ch),water_sprites,grass_overlays)
             objects.append(obj)
-            total_quads += data["quad_count"]
+            total_quads+=ch['quads']
 
     elapsed = time.perf_counter() - t0
     print(f"WorldBridge: imported {len(objects)} objects, {total_quads} quads, mode={mode}, "

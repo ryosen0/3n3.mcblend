@@ -30,7 +30,7 @@ def check_source():
     )
     mod_version = props["mod_version"]
     require(re.fullmatch(r"\d+\.\d+\.\d+", mod_version), "Invalid mod version")
-    for folder in (ROOT / "blender_addon", ROOT / "tools", ROOT / "installer"):
+    for folder in (ROOT / "blender_addon", ROOT / "tools", ROOT / "installer", ROOT / "qa"):
         for path in folder.rglob("*.py"):
             ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     module = ast.parse((ADDON / "__init__.py").read_text(encoding="utf-8"))

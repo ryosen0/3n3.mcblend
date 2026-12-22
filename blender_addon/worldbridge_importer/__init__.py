@@ -1,7 +1,7 @@
 bl_info = {
     "name": "3n3.mcblend / WorldBridge",
     "author": "3n3",
-    "version": (1, 9, 3),
+    "version": (1, 10, 0),
     "blender": (4, 5, 0),
     "location": "3D View > Sidebar > MCBlend; File > Import > 3n3.mcblend Scene",
     "description": "Import wbridge v1 block geometry exports and animated Flashback camera tracks",
@@ -10,7 +10,7 @@ bl_info = {
 
 import bpy
 from . import lookdev, pack_swap, block_states
-from bpy.props import BoolProperty, EnumProperty, FloatProperty, FloatVectorProperty, StringProperty
+from bpy.props import BoolProperty, EnumProperty, FloatProperty, FloatVectorProperty, StringProperty, IntProperty
 from bpy_extras.io_utils import ImportHelper
 
 from .camera import import_camera
@@ -140,6 +140,9 @@ class IMPORT_SCENE_OT_mcblend_scene(bpy.types.Operator, ImportHelper):
         ("CHUNKS", "Chunk meshes", "Keep each chunk section editable"),
         ("MATERIALS", "Merge by material", "Fewer objects; more memory during import")])
     emissive_strength: FloatProperty(name="Emission", default=3.0, min=0.0)
+    streaming_preview: BoolProperty(name="Streamed terrain preview", default=False,
+        description="Leave terrain outside the preview radius on disk. A partial scene is not suitable for final render until all required regions are loaded")
+    stream_radius: IntProperty(name="Preview radius (chunks)", default=16, min=1, max=128)
 
     def draw(self, context):
         for name in ("include_camera", "camera_path", "include_entities", "pack_atlas", "rebase", "scale", "mode", "emissive_strength"):
@@ -147,12 +150,17 @@ class IMPORT_SCENE_OT_mcblend_scene(bpy.types.Operator, ImportHelper):
             row.enabled = name not in ("camera_path", "include_entities") or self.include_camera
             row.prop(self, name)
 
+        self.layout.prop(self,"streaming_preview")
+        if self.streaming_preview:
+            self.layout.prop(self,"stream_radius")
+            self.layout.label(text="Preview has missing geometry until regions are loaded",icon="ERROR")
+
     def execute(self, context):
         try:
             stats = import_scene(self.filepath, camera_path=bpy.path.abspath(self.camera_path) if self.camera_path else None,
                                  include_camera=self.include_camera, pack_atlas=self.pack_atlas, rebase=self.rebase,
                                  scale=self.scale, mode=self.mode, emissive_strength=self.emissive_strength,
-                                 include_entities=self.include_entities)
+                                 include_entities=self.include_entities,stream_radius=self.stream_radius if self.streaming_preview else -1)
         except Exception as exc:
             self.report({"ERROR"}, f"3n3.mcblend: {exc}")
             return {"CANCELLED"}

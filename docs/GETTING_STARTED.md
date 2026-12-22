@@ -1,4 +1,4 @@
-# Getting started with 3n3.mcblend v1.0.1 RC5
+# Getting started with 3n3.mcblend RC6 development candidate
 
 ## Installation
 
@@ -8,7 +8,7 @@ Use the candidate bundle from a successful GitHub Actions build. Extract the ent
 
 Alternatively:
 - Place mcblend-0.8.4.jar into the chosen profile's mods folder.
-- In Blender, Edit → Preferences → Add-ons → Install from Disk, select worldbridge_importer-1.9.3.zip, and enable the add-on.
+- In Blender, Edit → Preferences → Add-ons → Install from Disk, select worldbridge_importer-1.10.0.zip, and enable the add-on.
 
 ## Capture a shot
 

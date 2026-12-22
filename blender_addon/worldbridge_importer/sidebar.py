@@ -65,6 +65,10 @@ def on_shot(state, context):
     active = state.id_data.camera
     state.camera = active if active in takes else (takes[0] if takes else None)
     refresh_available(state)
+    state.region_status=""
+    if is_shot(state.shot):
+        origin=state.shot['wb_mc_origin']
+        state.region_x=int(origin[0])//16;state.region_z=int(origin[2])//16
 
 
 def select_import(context, collection_name):
@@ -83,6 +87,10 @@ class MCBLEND_PG_scene(bpy.types.PropertyGroup):
     files: CollectionProperty(type=MCBLEND_PG_take_file)
     file_index: IntProperty(default=0, min=0)
     source_status: StringProperty()
+    region_x: IntProperty(name="Chunk X",default=0)
+    region_z: IntProperty(name="Chunk Z",default=0)
+    region_radius: IntProperty(name="Radius",default=4,min=0,max=128)
+    region_status: StringProperty()
     match_settings: BoolProperty(
         name="Match shot settings",
         description="Use the take's FPS, frame range and resolution. Off protects an existing Blender timeline",
@@ -387,6 +395,57 @@ class MCBLEND_PT_camera_takes(bpy.types.Panel):
         op.match_settings = state.match_settings
 
 
+class MCBLEND_OT_region_cursor(bpy.types.Operator):
+    bl_idname="mcblend.region_cursor"
+    bl_label="Use 3D Cursor"
+    bl_description="Read Minecraft chunk coordinates under the Blender 3D cursor, respecting shot root transforms"
+    def execute(self,context):
+        try:
+            shot=selected_shot(context);root=shot['wb_anchor'];scale=float(shot['wb_scale'])
+            pos=root.matrix_world.inverted() @ context.scene.cursor.location
+            origin=shot['wb_mc_origin'];state=context.scene.mcblend_ui
+            state.region_x=int((origin[0]+pos.x/scale)//16)
+            state.region_z=int((origin[2]-pos.y/scale)//16)
+            state.region_status=""
+        except (ValueError,KeyError,TypeError) as e:
+            self.report({'ERROR'},str(e));return {'CANCELLED'}
+        return {'FINISHED'}
+
+
+class MCBLEND_OT_region_load(bpy.types.Operator):
+    bl_idname="mcblend.region_load"
+    bl_label="Load Source Region"
+    bl_description="Load missing meshes from the original capture. Sampled-only columns cannot become exact"
+    bl_options={'REGISTER','UNDO'}
+    next_batch: BoolProperty(default=False)
+    inspect_only: BoolProperty(default=False)
+    def execute(self,context):
+        from .region_stream import source_manifest,index_chunks,coverage,current_sections,load_missing
+        try:
+            shot=selected_shot(context);state=context.scene.mcblend_ui
+            _,data=source_manifest(shot); rows=index_chunks(data);loaded=current_sections(shot)
+            if self.next_batch:
+                selected=set();q=0
+                for s in sorted(set(rows)-loaded):
+                    n=rows[s]['quads']
+                    if q+n>1_000_000:break
+                    selected.add(s);q+=n
+                detail=None
+            else:
+                cx,cz,r=state.region_x,state.region_z,state.region_radius
+                selected={s for s in rows if max(abs(s[0]-cx),abs(s[2]-cz))<=r}
+                detail=coverage(data,cx,cz,r)
+            count=0 if self.inspect_only else load_missing(shot,selected)
+            shot['wb_region_loaded_sections']=len(current_sections(shot))
+            state.region_status=(f'{detail[0]} exact | {detail[1]} sampled | {detail[2]} unavailable' if detail else 'Source coverage unknown' if not self.next_batch else '')
+            if not self.inspect_only:
+                state.region_status+=f' | {count} sections loaded'
+            self.report({'INFO'},state.region_status)
+        except (ValueError,KeyError,TypeError,OSError,RuntimeError) as e:
+            self.report({'ERROR'},str(e));return {'CANCELLED'}
+        return {'FINISHED'}
+
+
 class MCBLEND_PT_terrain_details(bpy.types.Panel):
     bl_label = "Terrain and Block States"
     bl_idname = "MCBLEND_PT_terrain_details"
@@ -403,6 +462,10 @@ class MCBLEND_PT_terrain_details(bpy.types.Panel):
             layout.label(text="Import a replay first",icon="INFO")
             return
         layout.label(text=("Packed textures" if shot.get("wb_atlas_packed") else "Linked textures"),icon="PACKAGE")
+        if shot.get('wb_origin_mode'):
+            y=shot['wb_mc_origin'][1]
+            layout.label(text=f"Z=0 at Minecraft Y={y:g}",icon="CHECKMARK" if shot['wb_origin_mode']=='player_feet' else "INFO")
+            if shot['wb_origin_mode']=='region_min':layout.label(text="Fallback: no unique frame-zero player",icon="INFO")
         pieces=shot.get("wb_quads")
         if pieces is not None:
             layout.label(text=f"{pieces:,} quads")
@@ -430,6 +493,21 @@ class MCBLEND_PT_terrain_details(bpy.types.Panel):
                 row.label(text=f"LOD {layer['wb_lod_tier']}  |  grid {layer['wb_lod_stride']}")
                 row.prop(layer, "hide_viewport", text="", icon_only=True, invert_checkbox=True)
                 row.prop(layer, "hide_render", text="", icon_only=True, invert_checkbox=True)
+
+        if shot.get('wb_region_manifest_sha256') and shot.get('wb_mesh_mode')=='CHUNKS':
+            region=layout.box();region.label(text="Source-backed regions",icon="MESH_GRID")
+            total=shot.get('wb_region_source_sections',0);loaded=shot.get('wb_region_loaded_sections',0)
+            region.label(text=f"{loaded:,} / {total:,} sections loaded",icon="ERROR" if loaded<total else "CHECKMARK")
+            if loaded<total:
+                region.label(text="Partial preview: load needed terrain before render",icon="ERROR")
+            state=context.scene.mcblend_ui
+            row=region.row(align=True);row.prop(state,'region_x');row.prop(state,'region_z')
+            region.prop(state,'region_radius');region.operator('mcblend.region_cursor')
+            op=region.operator('mcblend.region_load',text='Check Source Coverage');op.inspect_only=True
+            region.operator('mcblend.region_load',text='Load Source Region')
+            op=region.operator('mcblend.region_load',text='Load Next 1M-Quad Batch');op.next_batch=True
+            if state.region_status:region.label(text=state.region_status)
+            region.label(text="Sampled-only geometry needs re-export for exact detail",icon="INFO")
 
         states = layout.box()
         states.label(text="Block states (manual snapshots)",icon="TIME")
@@ -512,7 +590,7 @@ classes = (
     MCBLEND_PG_take_file, MCBLEND_PG_scene, MCBLEND_UL_take_files,
     MCBLEND_OT_refresh_takes, MCBLEND_OT_add_take, MCBLEND_OT_activate_take,
     MCBLEND_OT_select_root, MCBLEND_OT_load_entities, MCBLEND_OT_import_clipboard,
-    MCBLEND_OT_camera_view, MCBLEND_PT_shots, MCBLEND_PT_camera_takes,
+    MCBLEND_OT_camera_view, MCBLEND_OT_region_cursor, MCBLEND_OT_region_load, MCBLEND_PT_shots, MCBLEND_PT_camera_takes,
     MCBLEND_PT_terrain_details, MCBLEND_PT_advanced_take,
 )
 

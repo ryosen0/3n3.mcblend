@@ -52,7 +52,7 @@ def add_state(shot,path,frame):
  scene=bpy.context.scene
  with _transaction(scene):
   out=import_scene(path,include_camera=False,include_entities=False,pack_atlas=True,
-   rebase=tuple(shot["wb_mc_origin"])!=(0,0,0),scale=shot["wb_scale"],mode="CHUNKS")
+   rebase=tuple(shot["wb_mc_origin"])!=(0,0,0),scale=shot["wb_scale"],mode="CHUNKS",origin_override=shot["wb_mc_origin"])
   child=bpy.data.collections[out["collection"]];new_root=child["wb_anchor"]
   if tuple(child["wb_mc_origin"])!=tuple(shot["wb_mc_origin"]):
    raise ValueError("Snapshot origin differs from base shot")

@@ -109,7 +109,7 @@ def attach_camera_take(collection, camera_path, match_settings=False, new_copy=F
 
 
 def import_scene(manifest_path, camera_path=None, include_camera=True, pack_atlas=True,
-                 rebase=True, scale=1.0, mode="CHUNKS", emissive_strength=3.0, include_entities=True):
+                 rebase=True, scale=1.0, mode="CHUNKS", emissive_strength=3.0, include_entities=True, stream_radius=-1, origin_override=None):
     manifest_path = Path(manifest_path).resolve()
     base = manifest_path.parent
     data = read_manifest(manifest_path)
@@ -120,24 +120,36 @@ def import_scene(manifest_path, camera_path=None, include_camera=True, pack_atla
     scale = float(scale)
     if not math.isfinite(scale) or scale <= 0:
         raise ValueError("Scale must be finite and positive")
-    origin = (0, 0, 0)
-    if rebase:
-        lo, hi = data["region"]["min"], data["region"]["max"]
-        origin = ((lo[0] + hi[0] + 1) // 2, lo[1], (lo[2] + hi[2] + 1) // 2)
-    offset = _offset(origin, scale)
     explicit = bool(camera_path)
     camera = Path(camera_path).resolve() if explicit else base / "camera.json"
     camera_data = read_camera(camera) if include_camera and (explicit or camera.is_file()) else None
     if camera_data:
         check_camera_pair(data.get("source"), data.get("shot_id"), camera_data)
+    from .origin import resolve_origin
+    origin,origin_mode,origin_reason=resolve_origin(data,camera_data,camera,rebase)
+    if origin_override is not None:
+        origin=tuple(float(v) for v in origin_override)
+        if len(origin)!=3 or not all(math.isfinite(v) for v in origin):raise ValueError('Invalid inherited shot origin')
+        origin_mode='inherited';origin_reason='Same origin as parent shot'
+    offset=_offset(origin,scale)
+    included=None
+    if stream_radius>=0:
+        if mode!='CHUNKS':raise ValueError('Streaming preview requires chunk meshes')
+        from .region_stream import initial_sections, protected_sections
+        protected=protected_sections(camera_data,data,camera) if camera_data else set()
+        included=initial_sections(data,int(stream_radius),protected)
+        if not included:raise ValueError('Preview contains no geometry; choose a bigger radius')
     with _transaction(bpy.context.scene):
         stats = import_manifest(manifest_path, scale=scale, offset=offset, mode=mode,
-                                emissive_strength=emissive_strength, pack_atlas=pack_atlas, group_lods=True)
+                                emissive_strength=emissive_strength, pack_atlas=pack_atlas, group_lods=True, included_sections=included)
         collection = bpy.data.collections[stats["collection"]]
         # Save the sprite map at import so packs can still be changed after moving the .blend.
         from .pack_swap import cache_atlas_metadata
         cache_atlas_metadata(collection, data, atlas_path)
+        collection["wb_region_streaming"] = included is not None
         collection["wb_mc_origin"] = origin
+        collection["wb_origin_mode"]=origin_mode
+        collection["wb_origin_reason"]=origin_reason
         collection["wb_scale"] = scale
         collection["wb_quads"] = stats["quads"]
         collection["wb_atlas_packed"] = pack_atlas
