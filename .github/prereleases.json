@@ -58,5 +58,17 @@
     "components_id": 17567406792,
     "components_digest": "165a344a989459aa8c362a20844386917eefdb47693fc3a2318585b803481768",
     "notes": "Integrated v1.1 candidate: Surface/Full-caves capture, exact/proxy archive and region controls, first-player and explicit player origin, horizon styling, Smart Terrain optimized render copy and guided installation. Native isolated Surface32 MP4 replay passed on 0.8.6; the bounded 0.8.7 PNG guard, Full16 MP4 and injected owned-job abort passed in native Flashback. Blender 5.3.1 integrated live replay import, block timeline/held item, exact/proxy switching, real EEVEE renders and saved/reopened optimized copy passed. See docs/V1.1-VALIDATION.md for test scope, caveats and measured frame comparison. Actual deep-cave/ocean world fixtures and 64/128 production captures remain unverified. Camera hiding is experimental; no guaranteed speed gain."
+  },
+  {
+    "tag": "v1.1.0-rc2",
+    "commit": "75e4a0bff9fb0e53e4e93e9f0dffbb57597422c7",
+    "run_id": 51116456996,
+    "mod": "0.8.7",
+    "addon": "1.11.2",
+    "bundle_id": 17571903161,
+    "bundle_digest": "6f3489e3a54bdef2d84c5986cddccf3c48d9f187b8ed45e1fb3b27bd5e95047f",
+    "components_id": 17573020195,
+    "components_digest": "b6882b99439de754adb5f63a85878aeb58f464ded48836da4691d6d9aaf4849c",
+    "notes": "Optional experimental actual polygon reduction in a second separate render copy. Compatible static horizontal grass tops and bedrock undersides retain recorded UV rotations in a packed orientation lookup; protected and dynamic columns, actors, water and partial faces remain untouched. Native Blender 5.3.1 real replay sample: 1,074,609 to 224,017 polygons (-79.15%), two incompatible-normal meshes skipped. Packed reopen, resource-pack restore and matched EEVEE image comparisons passed. Three warmed frames averaged 5.642 s before and 5.523 s after (about 2.1%, no significant speed-up or guarantee). Final review guards reject unsupported raw UV consumers and reversed winding; native replan matched the accepted source plan. Producer 0.8.7 is unchanged. See docs/GREEDY_TERRAIN.md."
   }
 ]
