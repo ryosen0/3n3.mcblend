@@ -70,5 +70,17 @@
     "components_id": 17573020195,
     "components_digest": "b6882b99439de754adb5f63a85878aeb58f464ded48836da4691d6d9aaf4849c",
     "notes": "Optional experimental actual polygon reduction in a second separate render copy. Compatible static horizontal grass tops and bedrock undersides retain recorded UV rotations in a packed orientation lookup; protected and dynamic columns, actors, water and partial faces remain untouched. Native Blender 5.3.1 real replay sample: 1,074,609 to 224,017 polygons (-79.15%), two incompatible-normal meshes skipped. Packed reopen, resource-pack restore and matched EEVEE image comparisons passed. Three warmed frames averaged 5.642 s before and 5.523 s after (about 2.1%, no significant speed-up or guarantee). Final review guards reject unsupported raw UV consumers and reversed winding; native replan matched the accepted source plan. Producer 0.8.7 is unchanged. See docs/GREEDY_TERRAIN.md."
+  },
+  {
+    "tag": "v1.1.0-rc3",
+    "commit": "292b1b7b1df65ada83cd6676b271521d3c467bd2",
+    "run_id": 51118744817,
+    "mod": "0.8.7",
+    "addon": "1.11.3",
+    "bundle_id": 17573760008,
+    "bundle_digest": "68ea4d2c541c661f57bfc1cec749cee64bd7c667ed8a8ed215b0074a7f3c63c7",
+    "components_id": 17573605232,
+    "components_digest": "12bffb00845546ec48ce6369a3561c77f8abffa64faf9048c870c146d802b127",
+    "notes": "Pocket 2012 visual preset refresh: reversible classic face shading using the captured pixel texture and tint, cooler sky, distance haze from 18 to 64 blocks, original captured water and no modern grain or ripple defaults. Classic Face Shading can be reduced to zero for custom lighting. EEVEE engine and global quality settings are unchanged. Native Blender 5.3.1 structural test and cloud Blender 4.3.2 EEVEE before/after, resource-pack remap and original shader bypass tests passed using synthetic textures/geometry, not historical game assets or a real 2012 replay. Apply optional greedy geometry optimization before Pocket; custom shader graphs are intentionally skipped by the optimizer. Producer 0.8.7 unchanged. See docs/POCKET_2012.md."
   }
 ]
