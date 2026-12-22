@@ -34,5 +34,17 @@
     "components_id": 17565665786,
     "components_digest": "cc33969f871b00302d0cd915ef1a0eee1518fe590a7544cd1d0d1e1e002f60e9",
     "notes": "Adds conservative Surface and Full/caves capture with explicit vertical coverage. Native Java/Fabric compilation and CI packaging, terrain planner, surface envelope, and mocked Flashback export state-machine tests passed. New producer live Surface/Full replay, omission/timing comparison, cave abort runtime and complete v1.1 integration remain pending."
+  },
+  {
+    "tag": "v1.0.1-rc8",
+    "commit": "a8ac9a608cf0c4795108972d93f78142e93b81d1",
+    "run_id": 51103327272,
+    "mod": "0.8.6",
+    "addon": "1.11.0",
+    "bundle_id": 17565783658,
+    "bundle_digest": "9638fc782cf715f5151399c40265b9a364efdb814156e516c9c88b97e6c631b0",
+    "components_id": 17566058267,
+    "components_digest": "db91dc1ce35d410007c95ec25768c214eeb65ef46f2d1a5df32e726cd46d9054",
+    "notes": "Adds independent exact archive and coarse terrain previews, with reversible region restoration, explicit capture budgets and dynamic-column protection. Java/Fabric build, expanded planner tests and mocked Flashback lifecycle passed CI. Native Blender 5.3.1 controlled geometry and archived village restoration passed. New producer live replay capture and complete v1.1 integration still require validation."
   }
 ]
