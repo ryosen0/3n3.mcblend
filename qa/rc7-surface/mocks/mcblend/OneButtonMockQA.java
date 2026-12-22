@@ -13,6 +13,12 @@ public class OneButtonMockQA{
  static void prepare(){click();Flashback.replay.settle();tick(35);ShotExport.armed=true;tick(1);require(Flashback.EXPORT_JOB!=null,"native job scheduled");}
  public static void main(String[] args){
   ImGui.click="Export to Blender...";FlashbackBlenderExport.renderMenu();require(StartExportWindow.opened,"native window opened");
+  var exportConfig=Flashback.getConfig().internalExport;
+  exportConfig.container=com.moulberry.flashback.configuration.FlashbackConfigV1.Container.PNG_SEQUENCE;
+  click();tick(40);
+  require(ShotExport.starts==0 && Flashback.EXPORT_JOB==null && StartExportWindow.path==null && mc.player.lastMessage.contains("cannot initialize PNG Sequence"),"PNG sequence rejects explicitly before native settings/capture");
+  require(exportConfig.container==com.moulberry.flashback.configuration.FlashbackConfigV1.Container.PNG_SEQUENCE,"PNG choice is not silently changed");
+  exportConfig.container=com.moulberry.flashback.configuration.FlashbackConfigV1.Container.MP4;
   ImGui.radius=16;click();require(Flashback.getConfig().internalExport.defaultExportPath.equals("original"),"native config restored");
   require(StartExportWindow.seenBitrate==20_000_000,"native bitrate used");require(StartExportWindow.path.endsWith("reference.mp4"),"unique reference");
   tick(40); require(ShotExport.starts==0,"pending seek blocks terrain");

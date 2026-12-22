@@ -182,6 +182,7 @@ public final class FlashbackBlenderExport {
             String ext=(String)container.getClass().getMethod("extension").invoke(container);
             Path dir=mc.gameDirectory.toPath().resolve("worldbridge_export").resolve("_reference_renders").resolve(UUID.randomUUID().toString());
             boolean png=((Enum<?>)container).name().equals("PNG_SEQUENCE");
+            if(png)throw new IllegalStateException("Flashback 0.39.10 cannot initialize PNG Sequence export settings. Select MP4 or another supported video container.");
             // Refuse malformed extension and never overwrite any user path.
             if(!png && (ext==null || !ext.matches("[A-Za-z0-9]{1,12}")))throw new IllegalStateException("Unsupported video extension.");
             Path reference=png?dir.resolve("frames"):dir.resolve("reference."+ext);

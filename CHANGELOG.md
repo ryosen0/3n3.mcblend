@@ -1,7 +1,8 @@
 ## Integrated v1.1 development stage
+- Reject Flashback 0.39.10 PNG Sequence settings before the upstream initialization failure. Existing supported video containers are unchanged.
 - Add optional player selection for the shared frame-zero origin.
 - Add native MCBlend Render Optimization for a separate EEVEE render copy with compatible static terrain batches, complete source guards and conservative optional camera-path visibility.
-- Component versions: producer 0.8.6, Blender add-on 1.11.1. End-to-end live producer capture and complete integrated validation remain separate gates.
+- Component versions: producer 0.8.7, Blender add-on 1.11.1. End-to-end live producer capture and complete integrated validation remain separate gates.
 
 ## Horizon (next development stage)
 - Add non-destructive adjustable atmosphere and water horizon styling with captured-edge validation and material/resource-pack inheritance.

@@ -1,6 +1,6 @@
 # Getting started with 3n3.mcblend
 
-This integrated development candidate contains Minecraft exporter **0.8.6**
+This integrated development candidate contains Minecraft exporter **0.8.7**
 and Blender add-on **1.11.1**. Candidate builds are experimental. Do not
 overwrite your existing project or a working game profile.
 
@@ -16,7 +16,7 @@ is the supported test target; Render Optimization requires Blender 5.3+.
    Minecraft test profile's **mods** folder and Blender executable. The
    installer backs up old MCBlend components; it does not install Flashback.
 3. If installing manually, remove the previous MCBlend JAR from that profile,
-   place `mcblend-0.8.6.jar` in its mods folder, then use Blender **Edit →
+   place `mcblend-0.8.7.jar` in its mods folder, then use Blender **Edit →
    Preferences → Add-ons → Install from Disk** to select
    `worldbridge_importer-1.11.1.zip`. Enable 3n3.mcblend / WorldBridge.
 
@@ -24,7 +24,7 @@ is the supported test target; Render Optimization requires Blender 5.3+.
 
 1. Open the replay and set its timeline **in** and **out** markers with **I**
    and **O** at the desired start and end. Both boundaries must be explicit.
-2. Open **MCBlend → Export to Blender** in Flashback. Use:
+2. Open **MCBlend → Export to Blender** in Flashback. Use MP4 or another supported video container. Flashback 0.39.10 has an upstream PNG Sequence initialization error; MCBlend rejects that choice clearly rather than silently changing it. Use:
    - **Total terrain radius:** overall requested terrain, in chunks.
    - **Exact source archive radius:** original block/model geometry to retain
      for later editing; minimum 16. The archive radius cannot exceed total.

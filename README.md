@@ -4,7 +4,7 @@
 
 3n3.mcblend captures the replay world's terrain, camera, entity geometry, props, animation tracks, and visual details, then imports them into Blender. Change the camera, lighting, texture packs, materials, and compositing without re-recording gameplay.
 
-Integrated v1.1 development candidate • Minecraft mod **0.8.6** and Blender add-on **1.11.1**. Candidate builds are not stable releases. See [migration and QA notes](docs/RESCUE.md).
+Integrated v1.1 development candidate • Minecraft mod **0.8.7** and Blender add-on **1.11.1**. Candidate builds are not stable releases. See [migration and QA notes](docs/RESCUE.md).
 
 [Previous release v1.0](https://github.com/ryosen0/3n3.mcblend/releases/tag/v1.0) · [Getting started](docs/GETTING_STARTED.md) · [Validation and limitations](docs/VALIDATION.md)
 

@@ -3,7 +3,7 @@ param([string]$ModsDirectory,[string]$BlenderExe,[switch]$DryRun)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 Add-Type -AssemblyName System.Windows.Forms
-$jar=Join-Path $PSScriptRoot 'mcblend-0.8.6.jar'
+$jar=Join-Path $PSScriptRoot 'mcblend-0.8.7.jar'
 $addon=Join-Path $PSScriptRoot 'worldbridge_importer-1.11.1.zip'
 if(!(Test-Path -LiteralPath $jar -PathType Leaf) -or !(Test-Path -LiteralPath $addon -PathType Leaf)){throw 'Extract the entire MCBlend archive into a separate folder first.'}
 function Get-FabricMeta([string]$File){
@@ -13,7 +13,7 @@ function Get-FabricMeta([string]$File){
  finally{if($reader){$reader.Dispose()};if($z){$z.Dispose()}}
 }
 $meta=Get-FabricMeta $jar
-if($meta.id -ne 'mcblend' -or $meta.version -ne '0.8.6'){throw 'The mod JAR version check failed.'}
+if($meta.id -ne 'mcblend' -or $meta.version -ne '0.8.7'){throw 'The mod JAR version check failed.'}
 $zip=[IO.Compression.ZipFile]::OpenRead($addon)
 try {
  $entry=$zip.GetEntry('worldbridge_importer/__init__.py')
