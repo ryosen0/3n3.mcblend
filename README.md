@@ -6,7 +6,7 @@
 
 Integrated v1.1 development candidate • Minecraft mod **0.8.7** and Blender add-on **1.11.1**. Candidate builds are not stable releases. See [migration and QA notes](docs/RESCUE.md).
 
-[Previous release v1.0](https://github.com/ryosen0/3n3.mcblend/releases/tag/v1.0) · [Getting started](docs/GETTING_STARTED.md) · [Validation and limitations](docs/VALIDATION.md)
+[Previous release v1.0](https://github.com/ryosen0/3n3.mcblend/releases/tag/v1.0) · [Getting started](docs/GETTING_STARTED.md) · [v1.1 validation and limits](docs/V1.1-VALIDATION.md)
 
 ## Features
 

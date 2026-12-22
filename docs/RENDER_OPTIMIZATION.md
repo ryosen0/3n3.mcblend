@@ -33,5 +33,4 @@ parts retained their identities. The material backend swapped and restored
 561 slots. Camera analysis tested 158 frames; this particular shot had zero
 far batches safe to hide. The original scene was not saved/modified.
 
-This was an in-memory structural test, not a rendered timing comparison or a
-saved-copy/reopen test. The latter remain separate integrated native QA.
+This was an in-memory structural test. Subsequent integrated saved-copy/reopen and matched EEVEE frame tests are documented in [v1.1 validation](V1.1-VALIDATION.md); those individual timings are not a speed guarantee.

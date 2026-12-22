@@ -36,7 +36,7 @@ def digest(data):
 
 
 def validate(entry):
-    require(re.fullmatch(r"v1\.0\.1-rc[1-9]\d*", entry["tag"]), "Not an allowed candidate tag")
+    require(re.fullmatch(r"v1\.(?:0\.1|1\.0)-rc[1-9]\d*", entry["tag"]), "Not an allowed candidate tag")
     require(re.fullmatch(r"[0-9a-f]{40}", entry["commit"]), "Invalid commit")
     for key in ("mod", "addon"):
         require(re.fullmatch(r"\d+\.\d+\.\d+", entry[key]), "Invalid component version")
