@@ -1,7 +1,7 @@
 bl_info = {
     "name": "3n3.mcblend / WorldBridge",
     "author": "3n3",
-    "version": (1, 11, 0),
+    "version": (1, 11, 1),
     "blender": (4, 5, 0),
     "location": "3D View > Sidebar > MCBlend; File > Import > 3n3.mcblend Scene",
     "description": "Import wbridge v1 block geometry exports and animated Flashback camera tracks",
@@ -16,7 +16,8 @@ from bpy_extras.io_utils import ImportHelper
 from .camera import import_camera
 from .importer import import_manifest
 from .scene import collection_in_scene, import_scene
-from . import sidebar, skin_swap
+from . import sidebar, skin_swap, render_optimization
+from .render_copy_state import is_locked
 
 
 class IMPORT_SCENE_OT_worldbridge(bpy.types.Operator, ImportHelper):
@@ -55,6 +56,10 @@ class IMPORT_SCENE_OT_worldbridge(bpy.types.Operator, ImportHelper):
         default=3.0,
         min=0.0,
     )
+
+    @classmethod
+    def poll(cls, context):
+        return bool(context.scene and not is_locked(context.scene))
 
     def execute(self, context):
         try:
@@ -109,6 +114,10 @@ class IMPORT_SCENE_OT_worldbridge_camera(bpy.types.Operator, ImportHelper):
         min=0.0,
     )
 
+    @classmethod
+    def poll(cls, context):
+        return bool(context.scene and not is_locked(context.scene))
+
     def execute(self, context):
         try:
             stats = import_camera(self.filepath, scale=self.scale, offset=tuple(self.offset),
@@ -120,6 +129,14 @@ class IMPORT_SCENE_OT_worldbridge_camera(bpy.types.Operator, ImportHelper):
         self.report({"INFO"}, f"WorldBridge: imported camera ({stats['frames']} frames, "
                               f"geometry objects {stats['geometry_objects']}) in {stats['seconds']:.2f}s")
         return {"FINISHED"}
+
+
+def _origin_player_items(self,context):
+    from .origin import origin_items
+    if not getattr(self,'include_camera',False) or not getattr(self,'rebase',False):
+        return origin_items('')
+    return origin_items(bpy.path.abspath(self.filepath) if self.filepath else '',
+                        bpy.path.abspath(self.camera_path) if self.camera_path else None)
 
 
 class IMPORT_SCENE_OT_mcblend_scene(bpy.types.Operator, ImportHelper):
@@ -143,6 +160,11 @@ class IMPORT_SCENE_OT_mcblend_scene(bpy.types.Operator, ImportHelper):
     streaming_preview: BoolProperty(name="Streamed terrain preview", default=False,
         description="Leave terrain outside the preview radius on disk. A partial scene is not suitable for final render until all required regions are loaded")
     stream_radius: IntProperty(name="Preview radius (chunks)", default=16, min=1, max=128)
+    origin_player: EnumProperty(name="Origin player (feet at Z=0)",items=_origin_player_items)
+
+    @classmethod
+    def poll(cls, context):
+        return bool(context.scene and not is_locked(context.scene))
 
     def draw(self, context):
         for name in ("include_camera", "camera_path", "include_entities", "pack_atlas", "rebase", "scale", "mode", "emissive_strength"):
@@ -150,6 +172,8 @@ class IMPORT_SCENE_OT_mcblend_scene(bpy.types.Operator, ImportHelper):
             row.enabled = name not in ("camera_path", "include_entities") or self.include_camera
             row.prop(self, name)
 
+        if self.include_camera and self.rebase:
+            self.layout.prop(self,"origin_player")
         self.layout.prop(self,"streaming_preview")
         if self.streaming_preview:
             self.layout.prop(self,"stream_radius")
@@ -160,7 +184,8 @@ class IMPORT_SCENE_OT_mcblend_scene(bpy.types.Operator, ImportHelper):
             stats = import_scene(self.filepath, camera_path=bpy.path.abspath(self.camera_path) if self.camera_path else None,
                                  include_camera=self.include_camera, pack_atlas=self.pack_atlas, rebase=self.rebase,
                                  scale=self.scale, mode=self.mode, emissive_strength=self.emissive_strength,
-                                 include_entities=self.include_entities,stream_radius=self.stream_radius if self.streaming_preview else -1)
+                                 include_entities=self.include_entities,stream_radius=self.stream_radius if self.streaming_preview else -1,
+                                 origin_player=self.origin_player if self.include_camera and self.rebase else None)
         except Exception as exc:
             self.report({"ERROR"}, f"3n3.mcblend: {exc}")
             return {"CANCELLED"}
@@ -199,6 +224,7 @@ def register():
     bpy.utils.register_class(IMPORT_SCENE_OT_worldbridge_camera)
     sidebar.register()
     skin_swap.register()
+    render_optimization.register()
     from . import horizon
     horizon.register()
     bpy.types.TOPBAR_MT_file_import.append(menu_func_import)
@@ -213,6 +239,7 @@ def unregister():
     bpy.types.TOPBAR_MT_file_import.remove(menu_func_import)
     from . import horizon
     horizon.unregister()
+    render_optimization.unregister()
     skin_swap.unregister()
     sidebar.unregister()
     bpy.utils.unregister_class(IMPORT_SCENE_OT_worldbridge_camera)

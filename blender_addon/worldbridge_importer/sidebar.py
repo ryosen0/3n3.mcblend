@@ -11,6 +11,7 @@ from .scene import attach_camera_take, collection_in_scene
 from .camera import activate_camera_take, take_settings, scene_matches_take
 from .entities import entities_for, load_entities
 from .skin_swap import poll_player
+from .render_copy_state import is_locked, locked_camera_matches
 
 
 def is_shot(collection):
@@ -108,6 +109,10 @@ class MCBLEND_OT_refresh_takes(bpy.types.Operator):
     bl_label = "Refresh takes"
     bl_description = "Scan the selected shot's export folder for new camera files"
 
+    @classmethod
+    def poll(cls, context):
+        return bool(context.scene and not is_locked(context.scene))
+
     def execute(self, context):
         refresh_available(context.scene.mcblend_ui)
         return {"FINISHED"}
@@ -134,6 +139,10 @@ class MCBLEND_OT_add_take(bpy.types.Operator, ImportHelper):
         description="Keep the edited camera and add another camera from this file",
         default=False,
     )
+
+    @classmethod
+    def poll(cls, context):
+        return bool(context.scene and not is_locked(context.scene))
 
     def invoke(self, context, event):
         try:
@@ -177,6 +186,10 @@ class MCBLEND_OT_activate_take(bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}
     match_settings: BoolProperty(name="Match shot settings", default=False)
 
+    @classmethod
+    def poll(cls, context):
+        return bool(context.scene and not is_locked(context.scene))
+
     def execute(self, context):
         try:
             shot = selected_shot(context)
@@ -195,6 +208,10 @@ class MCBLEND_OT_load_entities(bpy.types.Operator):
     bl_label = "Load Entity Tracks"
     bl_description = "Read the matching entity sidecar for this take, without re-importing the world"
     bl_options = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context):
+        return bool(context.scene and not is_locked(context.scene))
 
     def execute(self, context):
         try:
@@ -258,6 +275,10 @@ class MCBLEND_OT_import_clipboard(bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}
     filepath: StringProperty(options={"HIDDEN", "SKIP_SAVE"}, subtype="FILE_PATH")
 
+    @classmethod
+    def poll(cls, context):
+        return bool(context.scene and not is_locked(context.scene))
+
     def execute(self, context):
         try:
             path = resolve_pasted_export(self.filepath or context.window_manager.clipboard)
@@ -303,6 +324,15 @@ class MCBLEND_PT_shots(bpy.types.Panel):
     def draw(self, context):
         layout = self.layout
         state = context.scene.mcblend_ui
+        if is_locked(context.scene):
+            layout.label(text="Optimized render copy",icon="LOCKED")
+            layout.label(text="Source regions and takes locked")
+            layout.label(text="Open original for replay edits",icon="INFO")
+            if context.scene.camera:
+                if context.scene.get("wb_mcblend_render_copy") and not locked_camera_matches(context.scene):
+                    layout.label(text="Camera changed—open original!",icon="ERROR")
+                layout.operator("mcblend.camera_view",icon="VIEW_CAMERA")
+            return
         layout.label(text="1. Import from Minecraft")
         actions = layout.column(align=True)
         actions.scale_y = 1.45
@@ -361,6 +391,10 @@ class MCBLEND_PT_camera_takes(bpy.types.Panel):
 
     def draw(self,context):
         layout=self.layout
+        if is_locked(context.scene):
+            layout.label(text="Render copy: camera takes locked",icon="LOCKED")
+            layout.label(text="Open the original editable scene")
+            return
         state=context.scene.mcblend_ui
         shot=_panel_shot(context)
         if not shot:
@@ -399,6 +433,10 @@ class MCBLEND_OT_region_cursor(bpy.types.Operator):
     bl_idname="mcblend.region_cursor"
     bl_label="Use 3D Cursor"
     bl_description="Read Minecraft chunk coordinates under the Blender 3D cursor, respecting shot root transforms"
+    @classmethod
+    def poll(cls, context):
+        return bool(context.scene and not is_locked(context.scene))
+
     def execute(self,context):
         try:
             shot=selected_shot(context);root=shot['wb_anchor'];scale=float(shot['wb_scale'])
@@ -420,6 +458,10 @@ class MCBLEND_OT_region_load(bpy.types.Operator):
     next_batch: BoolProperty(default=False)
     inspect_only: BoolProperty(default=False)
     use_preview: BoolProperty(default=False)
+    @classmethod
+    def poll(cls, context):
+        return bool(context.scene and not is_locked(context.scene))
+
     def execute(self,context):
         from .region_stream import source_manifest,index_chunks,coverage,current_sections,load_missing,switch_preview,preview_index
         try:
@@ -512,6 +554,11 @@ class MCBLEND_PT_terrain_details(bpy.types.Panel):
                 row.label(text=f"LOD {layer['wb_lod_tier']}  |  grid {layer['wb_lod_stride']}")
                 row.prop(layer, "hide_viewport", text="", icon_only=True, invert_checkbox=True)
                 row.prop(layer, "hide_render", text="", icon_only=True, invert_checkbox=True)
+
+        if is_locked(context.scene):
+            layout.label(text="Render copy: source regions locked",icon="LOCKED")
+            layout.label(text="Open original for region loading")
+            return
 
         if shot.get('wb_region_manifest_sha256') and shot.get('wb_mesh_mode')=='CHUNKS':
             region=layout.box();region.label(text="Source-backed regions",icon="MESH_GRID")

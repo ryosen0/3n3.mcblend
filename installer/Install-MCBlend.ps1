@@ -4,7 +4,7 @@ $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 Add-Type -AssemblyName System.Windows.Forms
 $jar=Join-Path $PSScriptRoot 'mcblend-0.8.6.jar'
-$addon=Join-Path $PSScriptRoot 'worldbridge_importer-1.11.0.zip'
+$addon=Join-Path $PSScriptRoot 'worldbridge_importer-1.11.1.zip'
 if(!(Test-Path -LiteralPath $jar -PathType Leaf) -or !(Test-Path -LiteralPath $addon -PathType Leaf)){throw 'Extract the entire MCBlend archive into a separate folder first.'}
 function Get-FabricMeta([string]$File){
  $z=$null;$reader=$null
@@ -20,7 +20,7 @@ try {
  if(!$entry -or $entry.Length -gt 1048576){throw 'Missing Blender add-on metadata.'}
  $reader=[IO.StreamReader]::new($entry.Open())
  try {$header=$reader.ReadToEnd()} finally {$reader.Dispose()}
- if($header -notmatch '"version"\s*:\s*\(1,\s*11,\s*0\)'){throw 'Expected Blender add-on 1.11.0.'}
+ if($header -notmatch '"version"\s*:\s*\(1,\s*11,\s*1\)'){throw 'Expected Blender add-on 1.11.1.'}
 } finally {$zip.Dispose()}
 Write-Host 'Requires Minecraft 1.21.11 and Fabric Loader 0.20.1 or later. Confirm the loader version in your launcher.'
 if(!$ModsDirectory){

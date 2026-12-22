@@ -137,6 +137,8 @@ def add_chunk_object(manifest_path, manifest, ch, scale, offset, materials, targ
 
 def import_manifest(manifest_path, scale=1.0, offset=(0.0, 0.0, 0.0), mode="CHUNKS", emissive_strength=3.0, pack_atlas=False,
                     group_lods=False, included_sections=None):
+    from .render_copy_state import require_editable
+    require_editable(bpy.context.scene)
     t0 = time.perf_counter()
     manifest_path = Path(manifest_path).resolve()
     base = manifest_path.parent

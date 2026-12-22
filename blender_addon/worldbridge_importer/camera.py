@@ -91,6 +91,8 @@ def scene_matches_take(scene, camera):
 
 
 def activate_camera_take(scene, camera, match_settings=False):
+    from .render_copy_state import require_editable
+    require_editable(scene)
     if scene.objects.get(camera.name) != camera:
         raise ValueError("Camera is not linked in this scene")
     spec = take_settings(camera)
@@ -118,6 +120,8 @@ def activate_camera_take(scene, camera, match_settings=False):
 
 def import_camera(camera_path, scale=1.0, offset=(0.0, 0.0, 0.0), link_export_folder=True, mode="CHUNKS",
                   emissive_strength=3.0, collection=None, validated_data=None, parent=None, match_settings=True):
+    from .render_copy_state import require_editable
+    require_editable(bpy.context.scene,collection)
     t0 = time.perf_counter()
     camera_path = Path(camera_path).resolve()
     base = camera_path.parent

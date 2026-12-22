@@ -10,6 +10,7 @@ from .camera import activate_camera_take, check_camera_pair, import_camera, read
 from .importer import import_manifest
 from .entities import activate_entity_take, try_load_entities
 from .wbc import read_manifest, export_asset
+from .render_copy_state import require_editable
 
 
 @contextmanager
@@ -62,6 +63,7 @@ def _offset(origin, scale):
 
 def attach_camera_take(collection, camera_path, match_settings=False, new_copy=False, include_entities=True):
     scene = bpy.context.scene
+    require_editable(scene,collection)
     if not collection_in_scene(scene, collection) or "wb_mc_origin" not in collection:
         raise ValueError("Select an imported 3n3.mcblend shot")
     camera = Path(camera_path).resolve()
@@ -109,7 +111,8 @@ def attach_camera_take(collection, camera_path, match_settings=False, new_copy=F
 
 
 def import_scene(manifest_path, camera_path=None, include_camera=True, pack_atlas=True,
-                 rebase=True, scale=1.0, mode="CHUNKS", emissive_strength=3.0, include_entities=True, stream_radius=-1, origin_override=None):
+                 rebase=True, scale=1.0, mode="CHUNKS", emissive_strength=3.0, include_entities=True, stream_radius=-1, origin_override=None, origin_player=None):
+    require_editable(bpy.context.scene)
     manifest_path = Path(manifest_path).resolve()
     base = manifest_path.parent
     data = read_manifest(manifest_path)
@@ -126,7 +129,7 @@ def import_scene(manifest_path, camera_path=None, include_camera=True, pack_atla
     if camera_data:
         check_camera_pair(data.get("source"), data.get("shot_id"), camera_data)
     from .origin import resolve_origin
-    origin,origin_mode,origin_reason=resolve_origin(data,camera_data,camera,rebase)
+    origin,origin_mode,origin_reason=resolve_origin(data,camera_data,camera,rebase,origin_player)
     if origin_override is not None:
         origin=tuple(float(v) for v in origin_override)
         if len(origin)!=3 or not all(math.isfinite(v) for v in origin):raise ValueError('Invalid inherited shot origin')

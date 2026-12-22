@@ -168,6 +168,9 @@ def _update_proxy_count(shot):
 
 
 def show_exact_columns(shot,columns):
+    import bpy
+    from .render_copy_state import require_editable
+    require_editable(bpy.context.scene,shot)
     for o in _proxy_objects(shot):
         if (o['wb_preview_cx'],o['wb_preview_cz']) in columns:o.hide_render=True;o.hide_viewport=True
     for o in shot.all_objects:
@@ -180,6 +183,8 @@ def show_exact_columns(shot,columns):
 
 def switch_preview(shot,columns,max_quads=1_000_000):
     import bpy,numpy as np
+    from .render_copy_state import require_editable
+    require_editable(bpy.context.scene,shot)
     from .importer import BASIS
     from .scene import _transaction
     from .pack_swap import inherit_pack
@@ -213,6 +218,8 @@ def switch_preview(shot,columns,max_quads=1_000_000):
 def load_missing(shot, sections=None, max_quads=1_000_000):
     """Restore only absent source meshes, no destruction, one WBC read at a time."""
     import bpy
+    from .render_copy_state import require_editable
+    require_editable(bpy.context.scene,shot)
     from .importer import add_chunk_object, BASIS
     from .scene import _transaction
     from .pack_swap import inherit_pack

@@ -295,6 +295,8 @@ def _track(collection, track, anchor, origin, scale, duration, mats, skin):
 
 
 def load_entities(shot, camera):
+    from .render_copy_state import require_editable
+    require_editable(bpy.context.scene,shot)
     from .scene import _transaction
 
     if shot.objects.get(camera.name) != camera or "wb_mc_origin" not in shot:

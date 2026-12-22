@@ -9,6 +9,7 @@ from bpy_extras.io_utils import ImportHelper
 from .scene import _transaction, import_scene
 from .wbc import read_manifest
 from .entities import Curves
+from .render_copy_state import is_locked, require_editable
 
 def _snapshot_roots(shot):
  base=shot.get("wb_block_base")
@@ -31,6 +32,7 @@ def _key_states(shot):
  scene.frame_set(scene.frame_current,subframe=scene.frame_subframe)
 
 def add_state(shot,path,frame):
+ require_editable(bpy.context.scene,shot)
  if any(c.get("wb_block_camera") for c in shot.children):
   raise ValueError("Automatic block tracks already loaded for this shot")
  frame=int(frame)
@@ -81,6 +83,10 @@ class MCBLEND_OT_add_block_state(bpy.types.Operator,ImportHelper):
  filename_ext=".json"
  filter_glob:StringProperty(default="manifest.json;*.json",options={"HIDDEN"})
  frame:IntProperty(name="Show state from frame",min=2,default=2,max=250000)
+ @classmethod
+ def poll(cls, context):
+  return bool(context.scene and not is_locked(context.scene))
+
  def invoke(self,context,event):
   self.frame=max(2,context.scene.frame_current)
   return ImportHelper.invoke(self,context,event)

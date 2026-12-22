@@ -97,6 +97,8 @@ def validate(path,camera,manifest):
  return d,out,tiers
 
 def load_block_motion(shot,camera):
+ from .render_copy_state import require_editable
+ require_editable(bpy.context.scene,shot)
  from .scene import _transaction
  from .pack_swap import _valid_rects
  if shot.get('wb_block_base'):raise ValueError('Remove manual terrain states before loading automatic block motion')
