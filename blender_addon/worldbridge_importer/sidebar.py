@@ -10,6 +10,7 @@ from bpy_extras.io_utils import ImportHelper
 from .scene import attach_camera_take, collection_in_scene
 from .camera import activate_camera_take, take_settings, scene_matches_take
 from .entities import entities_for, load_entities
+from .skin_swap import poll_player
 
 
 def is_shot(collection):
@@ -78,6 +79,7 @@ class MCBLEND_PG_take_file(bpy.types.PropertyGroup):
 class MCBLEND_PG_scene(bpy.types.PropertyGroup):
     shot: PointerProperty(name="Imported shot", type=bpy.types.Collection, poll=poll_shot, update=on_shot)
     camera: PointerProperty(name="Imported take", type=bpy.types.Object, poll=poll_camera)
+    skin_player: PointerProperty(name="Player", type=bpy.types.Object, poll=poll_player)
     files: CollectionProperty(type=MCBLEND_PG_take_file)
     file_index: IntProperty(default=0, min=0)
     source_status: StringProperty()
@@ -288,31 +290,125 @@ class MCBLEND_PT_shots(bpy.types.Panel):
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
     bl_category = "MCBlend"
+    bl_order = 0
 
     def draw(self, context):
         layout = self.layout
         state = context.scene.mcblend_ui
+        layout.label(text="1. Import from Minecraft")
         actions = layout.column(align=True)
-        actions.scale_y = 1.35
+        actions.scale_y = 1.45
         actions.operator("mcblend.import_clipboard", icon="PASTEDOWN")
-        actions.operator("import_scene.mcblend_scene", text="Import Export...", icon="IMPORT")
-        layout.prop(state, "shot", text="Shot")
+        actions.operator("import_scene.mcblend_scene", text="Browse for Export...", icon="FILE_FOLDER")
+        layout.separator()
+        layout.prop(state, "shot", text="Replay")
         shot = state.shot
         if not is_shot(shot) or not collection_in_scene(context.scene, shot):
             layout.label(text="Choose an export's manifest.json", icon="INFO")
             return
-
-        summary = layout.box()
-        is_packed = bool(shot.get("wb_atlas_packed"))
-        summary.label(text=shot.name, icon="OUTLINER_COLLECTION")
-        pieces = shot.get("wb_quads")
-        if pieces is not None:
-            summary.label(text=f"{pieces:,} quads | " + ("packed textures" if is_packed else "linked textures"))
-        count = shot.get("wb_skipped_sections", 0)
-        if count:
-            summary.label(text=f"{count} sections not loaded in Minecraft", icon="ERROR")
+        layout.label(text="2. Preview and edit")
+        camera = state.camera
+        layout.prop(state, "camera", text="Camera")
+        if camera and camera in camera_takes(shot):
+            settings = take_settings(camera)
+            if settings:
+                fps, frames, width, height = settings
+                layout.label(text=f"{frames:,} frames  |  {fps:g} fps")
+            active = context.scene.camera == camera
+            if not active:
+                op = layout.operator("mcblend.activate_take", icon="CAMERA_DATA")
+                op.match_settings = state.match_settings
+            else:
+                row = layout.row()
+                row.scale_y = 1.35
+                row.operator("mcblend.camera_view", icon="VIEW_CAMERA")
+            from .block_motion import initial_status
+            baseline = initial_status(shot, camera)
+            if baseline and baseline != "Frame-zero terrain verified":
+                warn=layout.column(align=True)
+                warn.alert=True
+                warn.label(text="Initial terrain unverified",icon="ERROR")
+                warn.label(text="Update mod and re-export")
+        else:
+            layout.label(text="Choose a camera", icon="INFO")
         if shot.get("wb_anchor"):
-            summary.operator("mcblend.select_root", icon="EMPTY_AXIS")
+            layout.operator("mcblend.select_root", icon="EMPTY_AXIS")
+        if shot.get("wb_skipped_sections", 0):
+            layout.label(text="Some terrain was unavailable", icon="ERROR")
+
+
+def _panel_shot(context):
+    shot=context.scene.mcblend_ui.shot
+    return shot if is_shot(shot) and collection_in_scene(context.scene,shot) else None
+
+
+class MCBLEND_PT_camera_takes(bpy.types.Panel):
+    bl_label = "Camera Takes"
+    bl_idname = "MCBLEND_PT_camera_takes"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "MCBlend"
+    bl_options = {"DEFAULT_CLOSED"}
+    bl_order = 4
+
+    def draw(self,context):
+        layout=self.layout
+        state=context.scene.mcblend_ui
+        shot=_panel_shot(context)
+        if not shot:
+            layout.label(text="Import a replay first",icon="INFO")
+            return
+        layout.prop(state,"match_settings")
+        if state.camera and state.camera in camera_takes(shot):
+            settings=take_settings(state.camera)
+            if settings:
+                fps,frames,width,height=settings
+                layout.label(text=f"{width} x {height}  |  {frames} frames")
+                if not state.match_settings and not scene_matches_take(context.scene,state.camera):
+                    layout.label(text="Current timeline differs",icon="INFO")
+            op=layout.operator("mcblend.activate_take",text="Use Camera and Settings",icon="CAMERA_DATA")
+            op.match_settings=state.match_settings
+        disk = layout.box()
+        header = disk.row(align=True)
+        header.label(text="Exported Takes")
+        header.operator("mcblend.refresh_takes", text="", icon="FILE_REFRESH")
+        if state.files:
+            disk.template_list("MCBLEND_UL_take_files", "", state, "files", state, "file_index", rows=3)
+            if 0 <= state.file_index < len(state.files):
+                # INIT/INVOKE_DEFAULT is the default in a panel. For a known file, run directly.
+                row = disk.row()
+                row.operator_context = "EXEC_DEFAULT"
+                op = row.operator("mcblend.add_take", text="Load Selected", icon="ADD")
+                op.filepath = state.files[state.file_index].path
+                op.match_settings = state.match_settings
+        else:
+            disk.label(text=state.source_status or "No takes found", icon="INFO")
+        op = disk.operator("mcblend.add_take", text="Browse for a Take...", icon="FILE_FOLDER")
+        op.match_settings = state.match_settings
+
+
+class MCBLEND_PT_terrain_details(bpy.types.Panel):
+    bl_label = "Terrain and Block States"
+    bl_idname = "MCBLEND_PT_terrain_details"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "MCBlend"
+    bl_options = {"DEFAULT_CLOSED"}
+    bl_order = 5
+
+    def draw(self,context):
+        layout=self.layout
+        shot=_panel_shot(context)
+        if not shot:
+            layout.label(text="Import a replay first",icon="INFO")
+            return
+        layout.label(text=("Packed textures" if shot.get("wb_atlas_packed") else "Linked textures"),icon="PACKAGE")
+        pieces=shot.get("wb_quads")
+        if pieces is not None:
+            layout.label(text=f"{pieces:,} quads")
+        count=shot.get("wb_skipped_sections",0)
+        if count:
+            layout.label(text=f"{count} sections not loaded",icon="ERROR")
 
         if "wb_coverage_requested_columns" in shot:
             ground = layout.box()
@@ -341,92 +437,83 @@ class MCBLEND_PT_shots(bpy.types.Panel):
         states.label(text="Same compact export bounds required",icon="INFO")
         for c in sorted((c for c in shot.children if c.get("wb_block_state_frame")),key=lambda c:c["wb_block_state_frame"]):
             states.label(text=f"Frame {c['wb_block_state_frame']}: {c.name}")
-        layout.separator()
-        layout.prop(state, "match_settings")
-        saved = layout.box()
-        saved.label(text="Imported Cameras", icon="CAMERA_DATA")
-        saved.prop(state, "camera", text="")
-        if state.camera and state.camera in camera_takes(shot):
-            settings = take_settings(state.camera)
-            if settings:
-                fps, frames, width, height = settings
-                saved.label(text=f"{frames} frames | {fps:g} fps | {width} x {height}")
-                if not state.match_settings and not scene_matches_take(context.scene, state.camera):
-                    saved.label(text="Current timeline differs", icon="INFO")
-            active = context.scene.camera == state.camera
-            op = saved.operator("mcblend.activate_take", text="Active Camera" if active else "Activate Camera", icon="CAMERA_DATA")
-            op.match_settings = state.match_settings
-            if active:
-                saved.operator("mcblend.camera_view", icon="VIEW_CAMERA")
-            from .block_motion import bundle_for
-            blocks=bundle_for(shot,state.camera)
-            if blocks is not None:
-                saved.label(text=f"{blocks['wb_block_variants']} automatic block states",icon="TIME")
-                if blocks.get("wb_block_truncated"):saved.label(text="Block states are partial",icon="ERROR")
-            elif state.camera.get("wb_block_warning"):
-                saved.label(text="Block motion not imported",icon="ERROR")
-            from .particles import draw_controls
-            draw_controls(saved,shot,state.camera)
-            from .environment import draw_controls as environment_controls
-            environment_controls(saved,shot,state.camera)
-            bundle = entities_for(shot, state.camera)
-            if bundle is not None:
-                saved.label(text=f"{bundle['wb_entity_count']} tracks | {bundle['wb_player_proxy_count']} player rigs")
-                if bundle.get("wb_actual_players"):
-                    saved.label(text=f"{bundle['wb_actual_players']} actual player models | {bundle['wb_actual_player_parts']} parts",icon="MESH_CUBE")
-                if bundle.get("wb_actual_items"):
-                    saved.label(text=f"{bundle['wb_actual_items']} item owners | {bundle['wb_actual_item_parts']} parts",icon="MESH_CUBE")
-                if bundle.get("wb_actual_blocks"):
-                    saved.label(text=f"{bundle['wb_actual_blocks']} block entities | {bundle['wb_actual_block_parts']} parts",icon="MESH_CUBE")
-                if bundle.get("wb_actual_mobs"):
-                    saved.label(text=f"{bundle['wb_actual_mobs']} actual mob bodies · {bundle['wb_actual_parts']} parts",icon="MESH_CUBE")
-                if bundle.get("wb_actual_moving_parts",0):saved.label(text=f"{bundle['wb_actual_moving_parts']} moving block parts",icon="TIME")
-                if bundle.get("wb_actual_sign_lines",0):saved.label(text=f"{bundle['wb_actual_sign_lines']} sign lines",icon="FONT_DATA")
-                if bundle.get("wb_actual_glint_parts",0):saved.label(text=f"{bundle['wb_actual_glint_parts']} enchantment glint parts",icon="SHADING_RENDERED")
-                if bundle.get("wb_model_capture_partial"):saved.label(text="Models partially captured",icon="ERROR")
-                if bundle.get("wb_actual_model_warning"):
-                    saved.label(text="Actual mob models unavailable",icon="ERROR")
-                if bundle.get("wb_mob_mesh_count"):
-                    saved.label(text=f"{bundle['wb_mob_mesh_count']} editable mob rigs", icon="ARMATURE_DATA")
-                if bundle.get("wb_locator_count"):
-                    saved.label(text=f"{bundle['wb_locator_count']} types shown as locators", icon="INFO")
-                if bundle.get("wb_player_skin_count"):
-                    saved.label(text=f"{bundle['wb_player_skin_count']} captured skins")
-                if bundle.get("wb_skin_fallback_count"):
-                    saved.label(text="Some skins could not be loaded", icon="ERROR")
-                if bundle.get("wb_entity_truncated"):
-                    saved.label(text="Entity capture was truncated", icon="ERROR")
-            else:
-                if state.camera.get("wb_entities_warning"):
-                    saved.label(text="Entity sidecar does not match", icon="ERROR")
-                saved.operator("mcblend.load_entities", icon="ARMATURE_DATA")
-        else:
-            saved.label(text="No camera selected")
 
-        disk = layout.box()
-        header = disk.row(align=True)
-        header.label(text="Exported Takes")
-        header.operator("mcblend.refresh_takes", text="", icon="FILE_REFRESH")
-        if state.files:
-            disk.template_list("MCBLEND_UL_take_files", "", state, "files", state, "file_index", rows=3)
-            if 0 <= state.file_index < len(state.files):
-                # INIT/INVOKE_DEFAULT is the default in a panel. For a known file, run directly.
-                row = disk.row()
-                row.operator_context = "EXEC_DEFAULT"
-                op = row.operator("mcblend.add_take", text="Load Selected", icon="ADD")
-                op.filepath = state.files[state.file_index].path
-                op.match_settings = state.match_settings
+
+class MCBLEND_PT_advanced_take(bpy.types.Panel):
+    bl_label = "Replay Data and Effects"
+    bl_idname = "MCBLEND_PT_advanced_take"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "MCBlend"
+    bl_options = {"DEFAULT_CLOSED"}
+    bl_order = 6
+
+    def draw(self,context):
+        layout=self.layout
+        state=context.scene.mcblend_ui
+        shot=_panel_shot(context)
+        if not shot or not state.camera or state.camera not in camera_takes(shot):
+            layout.label(text="Choose a replay camera",icon="INFO")
+            return
+        saved=layout
+        from .block_motion import bundle_for
+        blocks=bundle_for(shot,state.camera)
+        if blocks is not None:
+            saved.label(text=f"{blocks['wb_block_variants']} automatic block states",icon="TIME")
+            if blocks.get("wb_block_truncated"):saved.label(text="Block states are partial",icon="ERROR")
+            from .block_motion import initial_status
+            baseline=initial_status(shot,state.camera)
+            if baseline=="Frame-zero terrain verified":
+                saved.label(text=baseline,icon="CHECKMARK")
+            else:
+                saved.label(text="Initial terrain unverified",icon="ERROR")
+                saved.label(text="Update mod and re-export")
+
+        elif state.camera.get("wb_block_warning"):
+            saved.label(text="Block motion not imported",icon="ERROR")
+        from .particles import draw_controls
+        draw_controls(saved,shot,state.camera)
+        from .environment import draw_controls as environment_controls
+        environment_controls(saved,shot,state.camera)
+        bundle = entities_for(shot, state.camera)
+        if bundle is not None:
+            saved.label(text=f"{bundle['wb_entity_count']} tracks | {bundle['wb_player_proxy_count']} player rigs")
+            if bundle.get("wb_actual_players"):
+                saved.label(text=f"{bundle['wb_actual_players']} actual player models | {bundle['wb_actual_player_parts']} parts",icon="MESH_CUBE")
+            if bundle.get("wb_actual_items"):
+                saved.label(text=f"{bundle['wb_actual_items']} item owners | {bundle['wb_actual_item_parts']} parts",icon="MESH_CUBE")
+            if bundle.get("wb_actual_blocks"):
+                saved.label(text=f"{bundle['wb_actual_blocks']} block entities | {bundle['wb_actual_block_parts']} parts",icon="MESH_CUBE")
+            if bundle.get("wb_actual_mobs"):
+                saved.label(text=f"{bundle['wb_actual_mobs']} actual mob bodies · {bundle['wb_actual_parts']} parts",icon="MESH_CUBE")
+            if bundle.get("wb_actual_moving_parts",0):saved.label(text=f"{bundle['wb_actual_moving_parts']} moving block parts",icon="TIME")
+            if bundle.get("wb_actual_sign_lines",0):saved.label(text=f"{bundle['wb_actual_sign_lines']} sign lines",icon="FONT_DATA")
+            if bundle.get("wb_actual_glint_parts",0):saved.label(text=f"{bundle['wb_actual_glint_parts']} enchantment glint parts",icon="SHADING_RENDERED")
+            if bundle.get("wb_model_capture_partial"):saved.label(text="Models partially captured",icon="ERROR")
+            if bundle.get("wb_actual_model_warning"):
+                saved.label(text="Actual mob models unavailable",icon="ERROR")
+            if bundle.get("wb_mob_mesh_count"):
+                saved.label(text=f"{bundle['wb_mob_mesh_count']} editable mob rigs", icon="ARMATURE_DATA")
+            if bundle.get("wb_locator_count"):
+                saved.label(text=f"{bundle['wb_locator_count']} types shown as locators", icon="INFO")
+            if bundle.get("wb_player_skin_count"):
+                saved.label(text=f"{bundle['wb_player_skin_count']} captured skins")
+            if bundle.get("wb_skin_fallback_count"):
+                saved.label(text="Some skins could not be loaded", icon="ERROR")
+            if bundle.get("wb_entity_truncated"):
+                saved.label(text="Entity capture was truncated", icon="ERROR")
         else:
-            disk.label(text=state.source_status or "No takes found", icon="INFO")
-        op = disk.operator("mcblend.add_take", text="Browse for a Take...", icon="FILE_FOLDER")
-        op.match_settings = state.match_settings
+            if state.camera.get("wb_entities_warning"):
+                saved.label(text="Entity sidecar does not match", icon="ERROR")
+            saved.operator("mcblend.load_entities", icon="ARMATURE_DATA")
 
 
 classes = (
     MCBLEND_PG_take_file, MCBLEND_PG_scene, MCBLEND_UL_take_files,
     MCBLEND_OT_refresh_takes, MCBLEND_OT_add_take, MCBLEND_OT_activate_take,
     MCBLEND_OT_select_root, MCBLEND_OT_load_entities, MCBLEND_OT_import_clipboard,
-    MCBLEND_OT_camera_view, MCBLEND_PT_shots,
+    MCBLEND_OT_camera_view, MCBLEND_PT_shots, MCBLEND_PT_camera_takes,
+    MCBLEND_PT_terrain_details, MCBLEND_PT_advanced_take,
 )
 
 

@@ -20,7 +20,9 @@
     "ParticleSpriteContentsAccess",
     "QuadParticleStateMixin",
     "QuadParticleGroupMixin",
-    "ParticleEngineCoverageMixin"
+    "ParticleEngineCoverageMixin",
+    "FlashbackBlenderOptionsMixin",
+    "FlashbackBlenderMenuMixin"
   ],
   "injectors": {
     "defaultRequire": 1

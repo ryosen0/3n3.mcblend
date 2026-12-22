@@ -1,4 +1,6 @@
-# v1.0 verification and supported scope
+# Historical v1.0 verification and supported scope
+
+For current candidate tests see [v1.0.1 QA](RESCUE.md).
 
 The release was validated using actual local Minecraft 1.21.11 / Fabric / Flashback 0.39.10 recordings and the installed Steam build of Blender 5.3.1, not only synthetic data.
 

@@ -1,3 +1,20 @@
+## v1.0.1 RC5 (source candidate)
+- Wide exports guarantee loaded full geometry radius >= 16 at full dimension height, with explicit missing/limit report and no silent detail fallback.
+- Budgeted paused source fingerprints and bounded frame-zero reconciliation; queue backpressure.
+- Native Flashback export controls placed after Video Options, larger full-detail slider, hook diagnostics.
+
+## v1.0.1 RC4 (source candidate)
+- Native Flashback menu/Export to Blender action; paired capture validates RC3 baseline before clipboard.
+- Installer validates package add-on version and reports native Blender diagnostics.
+
+# v1.0.1 RC3 (development)
+
+Reconcile full captured terrain baseline at the first output frame (detail + LOD), and warn about unvalidated old snapshots. Retain RC2 sidebar/skin swap and 0.8.1 held-model dispatch fix.
+
+# v1.0.1 RC2 (local)
+
+Correct player and mob world anchors, padded atlas origins, long uniform texture animations and terrain coverage reporting. See [migration notes](docs/RESCUE.md).
+
 # Changelog
 
 ## v1.0 — First public release

@@ -24,13 +24,21 @@ final class ShotExport {
         return session != null;
     }
 
+    static String activeId() { return session == null ? null : session.id; }
+    static boolean ready(String id) { return session != null && id != null && id.equals(session.id) && session.armed; }
+
     static String start(Minecraft mc, BlockPos a, BlockPos b) {
         return startInternal(mc,a,b,null,0);
     }
 
     static String startChunks(Minecraft mc, Integer requested) {
+        return startChunks(mc,requested,null);
+    }
+
+    static String startChunks(Minecraft mc, Integer requested, Integer detail) {
         try {
             var settings=McblendConfig.lodSettings();
+            if(detail!=null)settings=settings.withDetailRadius(detail);
             return startInternal(mc,null,null,settings,requested==null?settings.radius():requested);
         } catch (IOException | IllegalArgumentException e) {
             return e.getMessage();
@@ -112,7 +120,7 @@ final class ShotExport {
         s.wideCoverage = result.wideCoverage();
         if (!s.wideCoverage.isEmpty()) message(mc,s.wideCoverage);
         CameraCapture.startShot(s.id);
-        message(mc, "Terrain is ready. Start one video/PNG export in Flashback, "
+        if (!FlashbackBlenderExport.owns(s.id)) message(mc, "Terrain is ready. Start one video/PNG export in Flashback, "
             + "then run /worldbridge shot finish. Timeline scrubbing is safe now.");
     }
 
@@ -170,7 +178,10 @@ final class ShotExport {
         return null;
     }
 
-    static Path finish(Minecraft mc) throws IOException {
+    record FinishResult(Path manifest, Path camera) {}
+    static Path finish(Minecraft mc) throws IOException { return finishWithCamera(mc).manifest(); }
+
+    static FinishResult finishWithCamera(Minecraft mc) throws IOException {
         Session s = session;
         if (s == null) {
             throw new IOException("No active shot.");
@@ -185,7 +196,7 @@ final class ShotExport {
         Path camera = CameraCapture.finishShot(mc, s.folder.getFileName().toString());
         lastFinished = s;
         session = null;
-        return camera.getParent().resolve("manifest.json").toAbsolutePath().normalize();
+        return new FinishResult(camera.getParent().resolve("manifest.json").toAbsolutePath().normalize(), camera.toAbsolutePath().normalize());
     }
 
     static MutableComponent resultMessage(Path manifest) {

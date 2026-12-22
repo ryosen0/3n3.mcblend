@@ -18,7 +18,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import org.joml.Matrix4f;
-import org.joml.Vector3f;
 
 public final class ModelMeshCapture {
  private static Session session;
@@ -74,14 +73,16 @@ public final class ModelMeshCapture {
     net.minecraft.client.renderer.SubmitNodeCollector.class.getClassLoader(),
     new Class<?>[]{net.minecraft.client.renderer.SubmitNodeCollector.class},
     (proxy,method,args)->{
-     if(method.getName().equals("order"))return proxy;
+     // Production Fabric remaps method names. Dispatch by the JVM signature.
+     if(method.getReturnType().isInstance(proxy) && method.getParameterCount()==1
+         && method.getParameterTypes()[0]==int.class)return proxy;
      if(args==null)return null;
      int n=order[0]++;
      if(n>=96)return null;
-     if(method.getName().equals("submitItem")&&args.length==9&&args[0] instanceof PoseStack pose&&args[5] instanceof int[] colors&&args[6] instanceof List<?> quads){
+     if(args.length==9&&args[0] instanceof PoseStack pose&&args[5] instanceof int[] colors&&args[6] instanceof List<?> quads){
       boolean foil=args[8] instanceof net.minecraft.client.renderer.item.ItemStackRenderState.FoilType f&&f!=net.minecraft.client.renderer.item.ItemStackRenderState.FoilType.NONE;
       captureQuads(s,info,state.x,state.y,state.z,pose,quads,q->q.isTinted()&&q.tintIndex()>=0&&q.tintIndex()<colors.length?colors[q.tintIndex()]:-1,"item_"+n,foil);
-     }else if(method.getName().equals("submitModel")&&args.length>=8&&args[0] instanceof Model model&&args[2] instanceof PoseStack pose&&args[3] instanceof net.minecraft.client.renderer.rendertype.RenderType type){
+     }else if(args.length>=8&&args[0] instanceof Model model&&args[2] instanceof PoseStack pose&&args[3] instanceof net.minecraft.client.renderer.rendertype.RenderType type){
       var sprite=args.length>=10&&args[7] instanceof net.minecraft.client.renderer.texture.TextureAtlasSprite sp?sp:null;
       // The first sprite-less living body already comes from LivingModelMixin.
       boolean firstModel=modelOrder[0]++==0;
@@ -90,14 +91,14 @@ public final class ModelMeshCapture {
         captureSubmittedModel(s,info,state.x,state.y,state.z,model,args[1],pose,type,sprite,n,(Integer)args[6],renderer instanceof net.minecraft.client.renderer.entity.LivingEntityRenderer&&sprite==null?"layer_":"special_");
        }
       }
-     }else if(method.getName().equals("submitModelPart")&&args.length>=6&&args[0] instanceof ModelPart part&&args[1] instanceof PoseStack pose&&args[2] instanceof net.minecraft.client.renderer.rendertype.RenderType type){
+     }else if(args.length>=6&&args[0] instanceof ModelPart part&&args[1] instanceof PoseStack pose&&args[2] instanceof net.minecraft.client.renderer.rendertype.RenderType type){
       var sprite=args[5] instanceof net.minecraft.client.renderer.texture.TextureAtlasSprite sp?sp:null;
       int tint=args.length>=9&&args[8] instanceof Integer tintValue?tintValue:-1;
       boolean foil=args.length>=8&&args[7] instanceof Boolean flag&&flag;
       captureSubmittedPart(s,info,state.x,state.y,state.z,part,pose,type,sprite,n,tint,foil,renderer instanceof net.minecraft.client.renderer.entity.LivingEntityRenderer?"item_specialpart_":"specialpart_");
-     }else if(method.getName().equals("submitBlock")&&args.length>=2&&args[0] instanceof PoseStack pose&&args[1] instanceof net.minecraft.world.level.block.state.BlockState bs){
+     }else if(args.length>=2&&args[0] instanceof PoseStack pose&&args[1] instanceof net.minecraft.world.level.block.state.BlockState bs){
       captureBlockQuads(s,info,state.x,state.y,state.z,pose,bs,net.minecraft.core.BlockPos.containing(state.x,state.y,state.z),null,n);
-     }else if(method.getName().equals("submitBlockModel")&&args.length>=8&&args[0] instanceof PoseStack pose&&args[2] instanceof net.minecraft.client.renderer.block.model.BlockStateModel model){
+     }else if(args.length>=8&&args[0] instanceof PoseStack pose&&args[2] instanceof net.minecraft.client.renderer.block.model.BlockStateModel model){
       captureRawBlockModel(s,info,state.x,state.y,state.z,pose,model,42L,0xff000000|((Math.round((Float)args[3]*255)&255)<<16)|((Math.round((Float)args[4]*255)&255)<<8)|(Math.round((Float)args[5]*255)&255),n);
      }
      return null;
@@ -127,13 +128,10 @@ public final class ModelMeshCapture {
    stack.mulPose(relative);
    ArrayList<CubeData> cubes=new ArrayList<>();
    visit(root,stack,"root",cubes);
-   // Recover true renderer-origin offset from its initial camera-relative translation when possible.
-   Vector3f ip=initial.getTranslation(new Vector3f());
+   // Render stacks can include the replay view rotation. The initial stack
+   // has already been removed from the pose. Use the same world-space
+   // anchor as the entity track, equipment and renderer layers.
    double x=state.x,y=state.y,z=state.z;
-   if(camera!=null && camera.pos!=null){
-    double ox=camera.pos.x+ip.x,oy=camera.pos.y+ip.y,oz=camera.pos.z+ip.z;
-    if(Math.abs(ox-x)<5 && Math.abs(oy-y)<5 && Math.abs(oz-z)<5){x=ox;y=oy;z=oz;}
-   }
    if(!cubes.isEmpty()){s.accepted++;s.pending.put(info.id(),new Sample(info,texture,-1,x,y,z,cubes));}
   }catch(RuntimeException ex){if(s.skippedLayers.add("body:"+info.kind+":"+ex.getClass().getSimpleName()))System.err.println("[worldbridge] model body skipped "+info.kind+": "+ex);}
   finally{for(SavedPart part:saved){part.part.loadPose(part.pose);part.part.visible=part.visible;part.part.skipDraw=part.skip;}}
@@ -205,19 +203,21 @@ public final class ModelMeshCapture {
     net.minecraft.client.renderer.SubmitNodeCollector.class.getClassLoader(),
     new Class<?>[]{net.minecraft.client.renderer.SubmitNodeCollector.class},
     (proxy,method,args)->{
-     if(method.getName().equals("order"))return proxy;
+     // Production Fabric remaps method names. Dispatch by the JVM signature.
+     if(method.getReturnType().isInstance(proxy) && method.getParameterCount()==1
+         && method.getParameterTypes()[0]==int.class)return proxy;
      int n=ordinal[0]++;
      if(n>=64||args==null)return null;
-     if(method.getName().equals("submitMovingBlock")&&args.length==2&&args[0] instanceof PoseStack pose&&args[1] instanceof net.minecraft.client.renderer.block.MovingBlockRenderState moving){
+     if(args.length==2&&args[0] instanceof PoseStack pose&&args[1] instanceof net.minecraft.client.renderer.block.MovingBlockRenderState moving){
       if(moving.blockState!=null&&moving.randomSeedPos!=null)captureBlockQuads(s,info,pos.getX(),pos.getY(),pos.getZ(),pose,moving.blockState,moving.randomSeedPos,moving,n);
-     }else if(method.getName().equals("submitText")&&args.length==10&&args[0] instanceof PoseStack pose&&args[3] instanceof net.minecraft.util.FormattedCharSequence line){
+     }else if(args.length==10&&args[0] instanceof PoseStack pose&&args[3] instanceof net.minecraft.util.FormattedCharSequence line){
       captureSignText(s,info,pos.getX(),pos.getY(),pos.getZ(),pose,(Float)args[1],(Float)args[2],line,(Integer)args[6],(Integer)args[9],(Integer)args[8],n);
-     }else if(method.getName().equals("submitItem")&&args.length==9&&args[0] instanceof PoseStack pose&&args[5] instanceof int[] colors&&args[6] instanceof List<?> quads){
+     }else if(args.length==9&&args[0] instanceof PoseStack pose&&args[5] instanceof int[] colors&&args[6] instanceof List<?> quads){
       boolean foil=args[8] instanceof net.minecraft.client.renderer.item.ItemStackRenderState.FoilType f&&f!=net.minecraft.client.renderer.item.ItemStackRenderState.FoilType.NONE;
       captureQuads(s,info,pos.getX(),pos.getY(),pos.getZ(),pose,quads,q->q.isTinted()&&q.tintIndex()>=0&&q.tintIndex()<colors.length?colors[q.tintIndex()]:-1,"item_"+n,foil);
-     }else if(method.getName().equals("submitBlock")&&args.length>=2&&args[0] instanceof PoseStack pose&&args[1] instanceof net.minecraft.world.level.block.state.BlockState bs){
+     }else if(args.length>=2&&args[0] instanceof PoseStack pose&&args[1] instanceof net.minecraft.world.level.block.state.BlockState bs){
       captureBlockQuads(s,info,pos.getX(),pos.getY(),pos.getZ(),pose,bs,pos,null,n);
-     }else if(method.getName().equals("submitModel")&&args.length>=8&&args[0] instanceof Model model&&args[2] instanceof PoseStack pose&&args[3] instanceof net.minecraft.client.renderer.rendertype.RenderType renderType){
+     }else if(args.length>=8&&args[0] instanceof Model model&&args[2] instanceof PoseStack pose&&args[3] instanceof net.minecraft.client.renderer.rendertype.RenderType renderType){
       var sprite=args.length>=10&&args[7] instanceof net.minecraft.client.renderer.texture.TextureAtlasSprite sp?sp:null;
       Identifier texture=blockTexture(sprite,renderType);
       if(texture==null||!saveModelTexture(s,texture))return null;
@@ -229,7 +229,7 @@ public final class ModelMeshCapture {
        ArrayList<CubeData> cubes=new ArrayList<>();visit(root,stack,"block_"+n,cubes);
        if(!cubes.isEmpty())s.pendingLayers.add(new Sample(info,texture,(Integer)args[6],pos.getX(),pos.getY(),pos.getZ(),cubes));
       }finally{for(SavedPart part:saved){part.part.loadPose(part.pose);part.part.visible=part.visible;part.part.skipDraw=part.skip;}}
-     }else if(method.getName().equals("submitModelPart")&&args.length>=6&&args[0] instanceof ModelPart part&&args[1] instanceof PoseStack pose&&args[2] instanceof net.minecraft.client.renderer.rendertype.RenderType renderType){
+     }else if(args.length>=6&&args[0] instanceof ModelPart part&&args[1] instanceof PoseStack pose&&args[2] instanceof net.minecraft.client.renderer.rendertype.RenderType renderType){
       var sprite=args[5] instanceof net.minecraft.client.renderer.texture.TextureAtlasSprite sp?sp:null;
       Identifier texture=blockTexture(sprite,renderType);
       if(texture==null||!saveModelTexture(s,texture))return null;
@@ -423,7 +423,7 @@ public final class ModelMeshCapture {
    String stem=camera.getFileName().toString().replaceFirst("\\.json$","");
    Path dir=camera.resolveSibling(stem+".models");Files.createDirectory(dir);
    Path file=camera.resolveSibling(stem+".models.json");
-   JsonObject doc=new JsonObject();doc.addProperty("format","wbridge-entity-models");doc.addProperty("version",2);doc.addProperty("source_pose_samples",s.samples);doc.addProperty("stored_pose_rows",s.storedRows);doc.addProperty("duplicate_pose_submissions",s.duplicatePoses);
+   JsonObject doc=new JsonObject();doc.addProperty("format","wbridge-entity-models");doc.addProperty("version",2);doc.addProperty("entity_anchor","render_state");doc.addProperty("source_pose_samples",s.samples);doc.addProperty("stored_pose_rows",s.storedRows);doc.addProperty("duplicate_pose_submissions",s.duplicatePoses);
    doc.addProperty("shot_id",s.shot);doc.addProperty("fps",fps);doc.addProperty("frame_count",frames);
    doc.addProperty("partial_base_models_only",false);doc.addProperty("partial_model_layers",true);doc.addProperty("offscreen_block_samples",s.offscreenBlocks);doc.addProperty("block_entity_budget_reached",s.partialBlocks);if(s.warning!=null)doc.addProperty("warning",s.warning);
    JsonObject textures=new JsonObject();int i=0;

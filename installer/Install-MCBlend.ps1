@@ -1,10 +1,10 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param([string]$ModsDirectory,[string]$BlenderExe,[switch]$DryRun)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 Add-Type -AssemblyName System.Windows.Forms
-$jar=Join-Path $PSScriptRoot 'mcblend-0.8.0.jar'
-$addon=Join-Path $PSScriptRoot 'worldbridge_importer-1.9.0.zip'
+$jar=Join-Path $PSScriptRoot 'mcblend-0.8.4.jar'
+$addon=Join-Path $PSScriptRoot 'worldbridge_importer-1.9.3.zip'
 if(!(Test-Path -LiteralPath $jar -PathType Leaf) -or !(Test-Path -LiteralPath $addon -PathType Leaf)){throw 'Extract the entire MCBlend archive into a separate folder first.'}
 function Get-FabricMeta([string]$File){
  $z=$null;$reader=$null
@@ -13,7 +13,16 @@ function Get-FabricMeta([string]$File){
  finally{if($reader){$reader.Dispose()};if($z){$z.Dispose()}}
 }
 $meta=Get-FabricMeta $jar
-if($meta.id -ne 'mcblend' -or $meta.version -ne '0.8.0'){throw 'The mod JAR version check failed.'}
+if($meta.id -ne 'mcblend' -or $meta.version -ne '0.8.4'){throw 'The mod JAR version check failed.'}
+$zip=[IO.Compression.ZipFile]::OpenRead($addon)
+try {
+ $entry=$zip.GetEntry('worldbridge_importer/__init__.py')
+ if(!$entry -or $entry.Length -gt 1048576){throw 'Missing Blender add-on metadata.'}
+ $reader=[IO.StreamReader]::new($entry.Open())
+ try {$header=$reader.ReadToEnd()} finally {$reader.Dispose()}
+ if($header -notmatch '"version"\s*:\s*\(1,\s*9,\s*3\)'){throw 'Expected Blender add-on 1.9.3.'}
+} finally {$zip.Dispose()}
+Write-Host 'Requires Minecraft 1.21.11 and Fabric Loader 0.20.1 or later. Confirm the loader version in your launcher.'
 if(!$ModsDirectory){
  $d=[Windows.Forms.FolderBrowserDialog]::new();$d.Description='Select the mods folder of a Minecraft 1.21.11 + Fabric + Flashback profile.'
  $default=Join-Path $env:APPDATA '.minecraft\mods';if(Test-Path -LiteralPath $default){$d.SelectedPath=$default}
@@ -57,9 +66,18 @@ try{
  Copy-Item -LiteralPath $jar -Destination $target;$installed=$true
  $py=Join-Path $PSScriptRoot 'install_addon.py'
  if(!(Test-Path -LiteralPath $py -PathType Leaf)){throw 'install_addon.py was not found.'}
- $log=& $BlenderExe -b --python-exit-code 1 --python $py -- $addon $backup 2>&1
- $log|Write-Host
- if($LASTEXITCODE -ne 0 -or !($log -match 'MCBLEND_INSTALL_OK')){throw 'The Blender add-on installation could not be verified.'}
+ $savedErrorAction=$ErrorActionPreference
+ try {
+  # Windows PowerShell native stderr can become ErrorRecord objects; retain traceback instead of stopping before exit status is captured.
+  $ErrorActionPreference='Continue'
+  $log=@(& $BlenderExe -b --python-exit-code 1 --python $py -- $addon $backup 2>&1 | ForEach-Object { $_.ToString() })
+  $blenderExit=$LASTEXITCODE
+ } finally { $ErrorActionPreference=$savedErrorAction }
+ $log|ForEach-Object { Write-Host $_ }
+ if($blenderExit -ne 0 -or !($log -match 'MCBLEND_INSTALL_OK')){
+  $details=($log | Select-Object -Last 12) -join "`n"
+  throw "The Blender add-on installation could not be verified (exit $blenderExit). `n$details"
+ }
  Write-Host 'Done. Launch the selected Minecraft profile and Blender.'
  if($existing.Count){Write-Host "Backup: $backup"}
 }catch{

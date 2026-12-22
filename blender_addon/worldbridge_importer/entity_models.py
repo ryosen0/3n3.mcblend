@@ -109,6 +109,16 @@ def load(shot,camera,bundle):
  if not validated:return 0
  B=Matrix([list(row) for row in BASIS]).to_4x4();invB=B.inverted()
  scale=float(shot["wb_scale"]);origin=Vector(shot["wb_mc_origin"]);anchor=shot["wb_anchor"]
+ # Legacy exports sometimes added a view-space translation to camera.pos.
+ # Keep local renderer poses and follow the matching world-space entity track.
+ anchors={}
+ if d.get("entity_anchor") is None:
+  for ident,actor in actors.items():
+   ad=actor.animation_data
+   if not ad or not ad.action:continue
+   bag=ad.action.layers[0].strips[0].channelbag(ad.action_slot)
+   curves={c.array_index:c for c in bag.fcurves if c.data_path=="location"}
+   if len(curves)==3:anchors[ident]=[curves[i] for i in range(3)]
  mats={};actual={};blocks={};items={};block_parts=0;item_parts=0
  scene=bpy.context.scene
  with _transaction(scene):
@@ -137,7 +147,12 @@ def load(shot,camera,bundle):
     obj["wb_actual_item_part"]=True;obj["wb_actual_item_id"]=part["id"];obj["wb_actual_item_type"]=part["type"];item_parts+=1
    else:
     obj["wb_actual_mob_part"]=True;obj["wb_actual_mob_id"]=part["id"]
-    if part["type"]=="minecraft:player":obj["wb_actual_player_part"]=True
+    if part["type"]=="minecraft:player":
+     obj["wb_actual_player_part"]=True
+     from .skin_swap import _BODY,_NATIVE_SKIN
+     if _BODY.match(part["name"]) and _NATIVE_SKIN.search(part["texture"]):
+      obj["wb_player_skin_resource"]=part["texture"]
+      obj["wb_player_skin_part"]=part["name"]
    if "glint_texture" in part:obj["wb_enchantment_glint"]=True
    if "text" in part:
     obj["wb_sign_text"]=part["text"];obj["wb_sign_native_bitmap"]=bool(part.get("text_native_bitmap"))
@@ -155,13 +170,16 @@ def load(shot,camera,bundle):
     a=np.array(row["matrix"],dtype=np.float64).reshape(4,4,order="F")
     m=Matrix(a.tolist())
     relative=Vector((float(row["x"]),float(row["y"]),float(row["z"])))-origin
-    m.translation+=relative
+    track=anchors.get(part["id"]) if not is_item and not is_block and part["name"].startswith("root/") else None
+    if not track:m.translation+=relative
     converted=B@m@invB;converted.translation*=scale
     position,q,size=converted.decompose()
     if rot and q.dot(rot[-1])<0:q.negate()
     start=row["frame"]+1;end=row.get("end_frame",row["frame"])+1;spans.append((start,end))
-    frames.append(start);loc.append(position);rot.append(q);sizes.append(size)
-    if end>start:frames.append(end);loc.append(position);rot.append(q);sizes.append(size)
+    samples=range(start,end+1) if track else ((start,end) if end>start else (start,))
+    for frame in samples:
+     anchored=position+Vector(tuple(c.evaluate(frame) for c in track)) if track else position
+     frames.append(frame);loc.append(anchored);rot.append(q);sizes.append(size)
    obj.rotation_mode="QUATERNION";keys=Curves(obj)
    keys.vector("location",frames,loc);keys.vector("rotation_quaternion",frames,rot);keys.vector("scale",frames,sizes)
    _scale_switch(pivot,spans,duration)

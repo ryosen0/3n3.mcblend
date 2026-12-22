@@ -22,8 +22,8 @@ def metadata_size(animation,w,h):
 def metadata_sequence(animation,w,h):
  fw,fh=metadata_size(animation,w,h);total=(w//fw)*(h//fh)
  seq=animation.get("frames")
- if seq is None:seq=list(range(total)) if total<=64 else None
- if not isinstance(seq,list) or not seq or len(seq)>64:raise ValueError("Animation sequence limit")
+ if seq is None:seq=list(range(total)) if total<=1024 else None
+ if not isinstance(seq,list) or not seq or len(seq)>1024:raise ValueError("Animation sequence limit")
  default=animation.get("frametime",1)
  if type(default) is not int or not 1<=default<=1200:raise ValueError("Invalid animation duration")
  order=[];durations=[]
@@ -33,6 +33,8 @@ def metadata_sequence(animation,w,h):
   if type(index) is not int or not 0<=index<total or type(duration) is not int or not 1<=duration<=1200:
    raise ValueError("Invalid animation frame")
   order.append(index);durations.append(duration)
+ # Uniform strips use one driver regardless of length. Bound variable-time graphs.
+ if len(order)>64 and len(set(durations))>1:raise ValueError("Variable animation sequence limit")
  return fw,fh,tuple(order),tuple(durations),animation.get("interpolate") is True
 
 

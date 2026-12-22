@@ -170,10 +170,43 @@ def cache_atlas_metadata(shot, manifest, atlas_path):
     return True
 
 
+def _content_rects(shot, source):
+    """Recover padded v1.0 sprite origins using full-quad UV bounds, even offline."""
+    raw=json.loads(shot["wb_sprite_rects"])
+    width,height=source.size
+    rects=_valid_rects(raw,width,height)
+    pad=shot.get("wb_verified_atlas_padding")
+    if pad is None:
+        # Match exact full tiles only. Cropped faces and fluid quads cannot vote.
+        observed=set()
+        budget=200000
+        for obj in _terrain_meshes(shot):
+            uv=obj.data.uv_layers.get("UVMap")
+            count=len(obj.data.loops)
+            if not uv or not count or count%4 or count>budget*4:continue
+            data=np.empty(count*2,np.float32)
+            uv.data.foreach_get("uv",data)
+            corners=data.reshape(-1,4,2)*[width,-height]+[0,height]
+            lo=corners.min(axis=1);hi=corners.max(axis=1)
+            bounds=np.column_stack((lo,hi-lo))
+            exact=np.abs(bounds-np.rint(bounds)).max(axis=1)<0.2
+            observed.update(map(tuple,np.rint(bounds[exact]).astype(int)))
+            budget-=count//4
+            if len(observed)>=96 or budget<=0:break
+        votes={p:sum((x+p,y+p,w,h) in observed for x,y,w,h in rects.values())
+               for p in (0,1,2,4,8,16,32,64)}
+        pad=max(votes,key=votes.get)
+        if votes[pad]<2 or votes[pad]<=2*votes[0]:pad=0
+        if any(x+pad+w>width or y+pad+h>height for x,y,w,h in rects.values()):pad=0
+        if pad:shot["wb_verified_atlas_padding"]=pad
+    if not pad:return raw
+    return {name:[x+pad,y+pad,w,h] for name,(x,y,w,h) in rects.items()}
+
+
 def _get_rects_and_source(shot):
     source = shot.get("wb_atlas_source")
     if source and shot.get("wb_sprite_rects"):
-        return json.loads(shot["wb_sprite_rects"]), source
+        return _content_rects(shot,source), source
     from .wbc import export_asset, read_manifest
 
     manifest_path = Path(shot["wb_manifest"])
@@ -187,7 +220,7 @@ def _get_rects_and_source(shot):
     atlas_path = export_asset(manifest_path.parent, atlas.get("file", "atlas.png"))
     if not cache_atlas_metadata(shot, manifest, atlas_path):
         raise ValueError("Could not identify the original atlas or validate the sprite map")
-    return json.loads(shot["wb_sprite_rects"]), shot["wb_atlas_source"]
+    return _content_rects(shot,shot["wb_atlas_source"]), shot["wb_atlas_source"]
 
 
 def _valid_rects(raw, width, height):
@@ -504,7 +537,9 @@ def _original_strip_specs(shot):
     result=[]
     raw=shot.get("wb_original_anim_specs")
     if not raw:return result
+    rects=_content_rects(shot,shot["wb_atlas_source"]) if shot.get("wb_atlas_source") else {}
     for i,rec in enumerate(json.loads(raw)):
+        rec["rect"]=rects.get(rec["name"],rec["rect"])
         image=shot.get(f"wb_original_anim_{i:03d}")
         if image:result.append((rec["name"],(image,tuple(rec["rect"]),rec["n"],tuple(rec["durations"]),rec["interpolate"])))
     return result
@@ -728,7 +763,7 @@ def apply_pack(shot,path,pack_format="NAMED",animate=True,original=False):
                 dplans,dcreated,direct_changed,direct_skipped,direct_anim,dskipped=_native_direct_plan(shot,archive,amap,direct,tmp,animate,spent,len(records))
                 anim_skipped+=dskipped;created+=dcreated;plans+=dplans
             if not changed and not direct_changed:
-                raise ValueError("No matching usable textures in this ZIP. Choose Classic terrain.png or a named-texture Java ZIP.")
+                raise ValueError("No usable textures match this shot. Check that the affected blocks or entities are present. Audio-only packs cannot change textures.")
             if slots:
                 if not base.packed_file:
                     new_base=_packed(_pixels(base),tmp/"original.png",f"{shot.name} | Original atlas",base);created.append(new_base)
@@ -834,7 +869,7 @@ class MCBLEND_PT_texture_pack(bpy.types.Panel):
     bl_region_type = "UI"
     bl_category = "MCBlend"
     bl_options = {"DEFAULT_CLOSED"}
-    bl_order = 1
+    bl_order = 2
 
     def draw(self, context):
         try:

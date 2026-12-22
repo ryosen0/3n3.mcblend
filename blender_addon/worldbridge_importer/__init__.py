@@ -1,7 +1,7 @@
 bl_info = {
     "name": "3n3.mcblend / WorldBridge",
     "author": "3n3",
-    "version": (1, 9, 0),
+    "version": (1, 9, 3),
     "blender": (4, 5, 0),
     "location": "3D View > Sidebar > MCBlend; File > Import > 3n3.mcblend Scene",
     "description": "Import wbridge v1 block geometry exports and animated Flashback camera tracks",
@@ -16,7 +16,7 @@ from bpy_extras.io_utils import ImportHelper
 from .camera import import_camera
 from .importer import import_manifest
 from .scene import collection_in_scene, import_scene
-from . import sidebar
+from . import sidebar, skin_swap
 
 
 class IMPORT_SCENE_OT_worldbridge(bpy.types.Operator, ImportHelper):
@@ -159,10 +159,18 @@ class IMPORT_SCENE_OT_mcblend_scene(bpy.types.Operator, ImportHelper):
         sidebar.select_import(context, stats["collection"])
         skipped = stats["skipped_sections"]
         alert = stats["entity_warning"]
-        self.report({"WARNING" if skipped or alert else "INFO"},
+        shot = bpy.data.collections[stats["collection"]]
+        from .block_motion import initial_status
+        baseline=initial_status(shot,context.scene.camera)
+        block_alert=baseline if baseline and baseline!="Frame-zero terrain verified" else ""
+        requested = shot.get("wb_coverage_requested_columns", 0)
+        captured = shot.get("wb_coverage_captured_columns", 0)
+        coverage = (f"{captured:,}/{requested:,} columns captured" if requested
+                    else f"{skipped} skipped sections")
+        self.report({"WARNING" if skipped or alert or block_alert or captured < requested else "INFO"},
                     f"{stats['quads']:,} quads | {stats['frames']} camera frames | "
-                    f"{stats['entities']} entities | {skipped} unloaded sections"
-                    + (f" | Entity import: {alert}" if alert else ""))
+                    f"{stats['entities']} entities | {coverage}"
+                    + (f" | Entity import: {alert}" if alert else "") + (f" | {block_alert}" if block_alert else ""))
         return {"FINISHED"}
 
 
@@ -182,6 +190,7 @@ def register():
     bpy.utils.register_class(IMPORT_SCENE_OT_worldbridge)
     bpy.utils.register_class(IMPORT_SCENE_OT_worldbridge_camera)
     sidebar.register()
+    skin_swap.register()
     bpy.types.TOPBAR_MT_file_import.append(menu_func_import)
 
 
@@ -192,6 +201,7 @@ def unregister():
     pack_swap.unregister()
     lookdev.unregister()
     bpy.types.TOPBAR_MT_file_import.remove(menu_func_import)
+    skin_swap.unregister()
     sidebar.unregister()
     bpy.utils.unregister_class(IMPORT_SCENE_OT_worldbridge_camera)
     bpy.utils.unregister_class(IMPORT_SCENE_OT_worldbridge)

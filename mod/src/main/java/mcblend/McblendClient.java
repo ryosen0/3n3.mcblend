@@ -70,6 +70,7 @@ public class McblendClient implements ClientModInitializer {
             resetSelectionIfNeeded(mc.level);
             WorldBridgeExport.tick(mc);
             ShotExport.tick(mc);
+            FlashbackBlenderExport.tick(mc);
             AutoTest.tick(mc);
         });
     }

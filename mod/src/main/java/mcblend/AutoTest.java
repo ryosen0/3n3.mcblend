@@ -416,7 +416,9 @@ public final class AutoTest {
                             FlashbackHook.setReplayPaused(rs,true);
                         }
                         if(stateTicks>=35){
-                            String error=mode.equals("shot_wide")?ShotExport.startChunks(mc,128):ShotExport.start(mc,minPos,maxPos);
+                            int replayRadius=mode.equals("shot_reuse")?Integer.getInteger("mcblend.autotestRadius",0):0;
+                            String error=mode.equals("shot_wide")?ShotExport.startChunks(mc,128)
+                                :replayRadius>0?ShotExport.startChunks(mc,Math.min(replayRadius,128)):ShotExport.start(mc,minPos,maxPos);
                             if(error!=null){fail(error);break;}
                             exportPath=WorldBridgeExport.currentOutput();
                             next(40);

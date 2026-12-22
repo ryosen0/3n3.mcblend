@@ -464,11 +464,13 @@ class MCBLEND_OT_disable_look(bpy.types.Operator):
 
 
 class MCBLEND_PT_look(bpy.types.Panel):
-    bl_label='Look Development'
+    bl_label='Lighting and Camera Look'
     bl_idname='MCBLEND_PT_look'
     bl_space_type='VIEW_3D'
     bl_region_type='UI'
     bl_category='MCBlend'
+    bl_options={'DEFAULT_CLOSED'}
+    bl_order=3
 
     def draw(self,context):
         layout=self.layout

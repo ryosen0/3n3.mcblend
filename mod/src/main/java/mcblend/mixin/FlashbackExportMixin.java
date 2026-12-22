@@ -11,6 +11,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Pseudo
 @Mixin(targets = "com.moulberry.flashback.exporting.ExportJob", remap = false)
 public abstract class FlashbackExportMixin {
+    @Inject(method = "run()V", at = @At("HEAD"), require = 0, remap = false)
+    private void mcblend$nativeJobStarting(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        mcblend.FlashbackBlenderExport.onNativeJobStarting(this);
+    }
     @Inject(method = "finishFrameNormal", at = @At("HEAD"), require = 0, remap = false)
     private void worldbridge$commitOutputFrame(CallbackInfoReturnable<Boolean> ci) {
         CameraCapture.onFlashbackFrameCommitted(this);

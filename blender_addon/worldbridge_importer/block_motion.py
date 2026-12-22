@@ -13,6 +13,28 @@ def sidecar(camera):
 def bundle_for(shot,camera):
  return next((g for g in shot.children if g.get('wb_block_camera')==camera),None)
 
+def initial_status(shot,camera):
+ # Saved pre-RC3 scenes lack this flag. Never silently certify their
+ # static paused-playhead geometry as the replay's initial state.
+ if camera is None:return None
+ bundle=bundle_for(shot,camera)
+ if bundle is None:
+  return None
+ if bundle.get('wb_block_initial_complete'):
+  return "Frame-zero terrain verified"
+ return bundle.get('wb_block_initial_warning',"Initial terrain unverified. Re-export from the replay start.")
+
+def _initial_capture_status(data):
+ # New producer revalidates all captured detailed + LOD geometry.
+ if 'initial_snapshot_complete' in data:
+  if type(data['initial_snapshot_complete']) is not bool:
+   raise ValueError('Malformed initial terrain metadata')
+  complete=data['initial_snapshot_complete'] and data.get('initial_all_sections_validated') is True and data.get('initial_all_lod_columns_validated') is True
+  return complete,("" if complete else "Frame-zero capture incomplete. Re-export from replay start.")
+ # Legacy compact shots that actually validated all sections had no LOD.
+ compact=data.get('initial_all_sections_validated') is True and data.get('coverage')=='compact_model_and_fluid' and not data.get('truncated',False)
+ return compact,("" if compact else "Legacy export: initial terrain unverified. Update Minecraft mod and re-export.")
+
 def restore_base(scene):
  for o in scene.objects:
   if 'wb_block_original_hidden_render' in o:
@@ -82,6 +104,7 @@ def load_block_motion(shot,camera):
  if existing:return existing
  path=sidecar(camera);manifest=read_manifest(Path(shot['wb_manifest']))
  d,groups,tiers=validate(path,camera,manifest)
+ initial_complete,initial_warning=_initial_capture_status(d)
  originals={tuple(int(o[f'wb_{v}']) for v in ('cx','cy','cz')):o for o in shot.all_objects
             if o.type=='MESH' and o.get('wb_manifest')==shot['wb_manifest'] and 'wb_cx' in o and not o.get('wb_block_variant')}
  if not originals and groups:raise ValueError('Import chunk meshes to enable section animations')
@@ -103,6 +126,8 @@ def load_block_motion(shot,camera):
   bundle=bpy.data.collections.new(camera.name+' | Block geometry');shot.children.link(bundle)
   bundle['wb_block_camera']=camera;bundle['wb_block_variants']=sum(len(v) for v in groups.values())
   bundle['wb_block_truncated']=bool(d.get('truncated'))
+  bundle['wb_block_initial_complete']=initial_complete
+  if initial_warning:bundle['wb_block_initial_warning']=initial_warning
   bundle['wb_lod_variants']=int(d.get('lod_variants',0))
   bundle['wb_block_base_names']=json.dumps([originals[k].name for k in groups if k in originals])
   lodgroups={};lod_children=[]
@@ -137,6 +162,8 @@ def load_block_motion(shot,camera):
     _visibility(pivot,frame,states[i+1][0] if i+1<len(states) else None)
   bundle['wb_block_lod_children']=json.dumps(lod_children)
   if rects:shot['wb_sprite_rects']=json.dumps({k:list(v) for k,v in rects.items()})
+ if initial_warning:camera['wb_block_initial_warning']=initial_warning
+ elif 'wb_block_initial_warning' in camera:del camera['wb_block_initial_warning']
  activate_block_take(scene,scene.camera);scene.frame_set(scene.frame_current,subframe=scene.frame_subframe)
  return bundle
 

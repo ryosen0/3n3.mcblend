@@ -70,6 +70,7 @@ public final class WorldBridgeExport {
     public static final int WBC_VERSION = 2;
     public static final int SECTION_SIZE = 16;
     private static final int WBC_HEADER_SIZE = 24;
+    private static final int MAX_WRITER_PENDING = 16;
     private static final byte[] WBC_MAGIC = {'W', 'B', 'C', '1'};
     private static final DateTimeFormatter TIMESTAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
     private static final RandomSource RANDOM = RandomSource.create(12345L);
@@ -336,12 +337,20 @@ public final class WorldBridgeExport {
         private long bytes;
         private String warning;
         private int lastFrame=-1;
+        private boolean initialSectionsValidated;
+        private boolean initialLodValidated;
         BlockMotion(Job source) throws IOException {
             this.source=source;
             staging=Files.createTempDirectory(source.outDir,".block-motion-");
+            // The baseline contains only originally captured coverage. Do not
+            // claim an initially missing/unloaded section became a valid capture.
+            java.util.Set<Section> skipped=new java.util.HashSet<>();
+            for(int[] missing:source.skippedSections)skipped.add(new Section(missing[0],missing[1],missing[2]));
             for (int i=0;i<source.sectionCoords.length;i+=3){
-                allowed.add(new Section(source.sectionCoords[i],source.sectionCoords[i+1],source.sectionCoords[i+2]));
-                columns.add(new Column(source.sectionCoords[i],source.sectionCoords[i+2]));
+                Section section=new Section(source.sectionCoords[i],source.sectionCoords[i+1],source.sectionCoords[i+2]);
+                if(skipped.contains(section)||source.lostColumns.contains(TerrainLodPlan.key(section.x(),section.z())))continue;
+                allowed.add(section);
+                columns.add(new Column(section.x(),section.z()));
             }
             if(source.wide!=null){
                 for(var result:source.writer.results){
@@ -374,20 +383,72 @@ public final class WorldBridgeExport {
             if (warning!=null)return;
             if (frame!=lastFrame+1||mc.level!=source.level){warning="missing frame or world changed";return;}
             lastFrame=frame;
-            if(frame==0 && allowed.size()<=48)dirty.addAll(allowed);
-            if (dirty.size()>48||dirtyLod.size()>48){warning="too many changed sections or LOD columns in one frame";return;}
+            // Flashback may start the render at a different replay tick than the
+            // paused terrain snapshot. A seek can replace whole chunk sections
+            // without a sendBlockUpdated callback. Reconcile every originally
+            // captured detailed section AND the sampled far-LOD surface at the
+            // first committed output frame; otherwise future blocks leak into
+            // early frames. The ordinary per-frame dirty cap applies only after
+            // this one-time baseline pass (the shared variant/byte budget stays).
+            long baselineDeadline=frame==0?System.nanoTime()+TerrainFingerprint.FRAME_ZERO_BUDGET_NANOS:Long.MAX_VALUE;
+            if(frame==0){
+                dirty.clear();dirtyLod.clear();
+                if(!source.packIds.equals(activePackIds(mc))
+                        ||source.atlasGpu!=mc.getAtlasManager().getAtlasOrThrow(AtlasIds.BLOCKS).getTexture()){
+                    warning="resource pack or atlas changed before first frame";return;
+                }
+                if(source.wide!=null){
+                    if(source.baselineFingerprints.size()!=source.fingerprintKeys.size()
+                           ||source.fingerprintAfterCursor!=source.fingerprintKeys.size()){
+                        warning="wide terrain fingerprint baseline was not completed";return;
+                    }
+                    java.util.Set<Long> changed=new java.util.HashSet<>();
+                    for(long key:source.fingerprintKeys){
+                        if(System.nanoTime()>baselineDeadline){
+                            warning="frame-zero verification exceeded the time budget; export fewer loaded columns or use the compact shot mode";return;
+                        }
+                        byte[] current=TerrainFingerprint.column(source.level,key);
+                        if(!TerrainFingerprint.same(source.baselineFingerprints.get(key),current))
+                            TerrainFingerprint.markAffected(changed,key);
+                    }
+                    for(Section s:allowed)if(changed.contains(TerrainLodPlan.key(s.x(),s.z())))dirty.add(s);
+                    for(var col:source.wide.lod()){
+                        long key=TerrainLodPlan.key(col.cx(),col.cz());
+                        if(changed.contains(key)&&!source.lostColumns.contains(key))dirtyLod.add(new Column(col.cx(),col.cz()));
+                    }
+                    // If a captured full-detail column disappears, the old geometry cannot be certified.
+                    for(var col:source.wide.detailed())if(source.level.getChunkSource().getChunkNow(col.cx(),col.cz())==null){
+                        warning="required full-detail column unavailable at frame zero";return;
+                    }
+                }else{dirty.addAll(allowed);}
+                if(dirty.size()>TerrainFingerprint.MAX_FRAME_ZERO_DETAIL||dirtyLod.size()>TerrainFingerprint.MAX_FRAME_ZERO_LOD){
+                    warning="frame-zero geometry differences exceed safe reconciliation budget; prepare at the exact export start";return;
+                }
+                System.out.println("[worldbridge] validating frame-zero terrain: "+dirty.size()+" changed detailed sections, "+dirtyLod.size()+" changed LOD columns");
+            }else if(dirty.size()>48||dirtyLod.size()>48){
+                warning="too many changed sections or LOD columns in one frame";return;
+            }
             if ((!dirty.isEmpty()||!dirtyLod.isEmpty()) && !source.packIds.equals(activePackIds(mc))){warning="resource pack changed during shot";return;}
             try {
                 for (Section section:dirty){
-                    if(source.level.getChunkSource().getChunkNow(section.x(),section.z())==null){
-                        warning="dirty section became unloaded";break;
+                    if(frame==0&&System.nanoTime()>baselineDeadline){warning="frame-zero geometry reconciliation exceeded the time budget";break;}
+                    var chunk=source.level.getChunkSource().getChunkNow(section.x(),section.z());
+                    if(chunk==null){
+                        warning=frame==0?"frame-zero detailed section unavailable; re-export at the replay start":"dirty section became unloaded";break;
                     }
-                    if(!captureVariant(frame,section,source.extractSection(section.x(),section.y(),section.z()),0,1))break;
+                    // Air-only sections cannot emit terrain model or fluid faces.
+                    var data=chunk.getSection(source.level.getSectionIndex(section.y()<<4)).hasOnlyAir()
+                        ?null:source.extractSection(section.x(),section.y(),section.z());
+                    if(!captureVariant(frame,section,data,0,1))break;
                 }
+                if(frame==0&&warning==null)initialSectionsValidated=true;
                 if(warning==null&&!dirtyLod.isEmpty()){
                     source.lodSamples.clear(); // invalidate cached surface heights after block updates
                     for(Column c:dirtyLod){
-                        if(source.level.getChunkSource().getChunkNow(c.x(),c.z())==null){warning="changed LOD column became unloaded";break;}
+                        if(frame==0&&System.nanoTime()>baselineDeadline){warning="frame-zero LOD reconciliation exceeded the time budget";break;}
+                        if(source.level.getChunkSource().getChunkNow(c.x(),c.z())==null){
+                            warning=frame==0?"frame-zero LOD column unavailable; re-export at the replay start":"changed LOD column became unloaded";break;
+                        }
                         var col=source.wide.columns().get(TerrainLodPlan.key(c.x(),c.z()));
                         if(col==null||col.tier()==0)continue;
                         Map<Integer,SectionData> groups=source.extractLodColumn(col);
@@ -397,8 +458,12 @@ public final class WorldBridgeExport {
                             if(!captureVariant(frame,new Section(c.x(),sy,c.z()),groups.get(sy),col.tier(),col.stride()))break;
                         }
                         if(warning!=null)break;
-                        known.clear();known.addAll(groups.keySet());lodColumnsUpdated++;
+                        known.clear();known.addAll(groups.keySet());if(frame>0)lodColumnsUpdated++;
                     }
+                }
+                if(frame==0&&warning==null){
+                    initialLodValidated=true;
+                    System.out.println("[worldbridge] frame-zero terrain baseline validated; "+changes.size()+" replacement sections");
                 }
             } catch(IOException|RuntimeException ex){warning="section geometry capture failed: "+ex;}
             finally{dirty.clear();dirtyLod.clear();source.lodSamples.clear();}
@@ -432,7 +497,10 @@ public final class WorldBridgeExport {
             meta.addProperty("format","wbridge-blocks");meta.addProperty("version",1);
             meta.addProperty("shot_id",source.shotId);meta.addProperty("frame_count",frames);meta.addProperty("fps",fps);
             meta.addProperty("recorded_until_frame_exclusive",Math.max(0,lastFrame+1));
-            meta.addProperty("initial_all_sections_validated",allowed.size()<=48);
+            meta.addProperty("initial_all_sections_validated",initialSectionsValidated);
+            meta.addProperty("initial_all_lod_columns_validated",initialLodValidated);
+            meta.addProperty("initial_snapshot_complete",initialSectionsValidated&&initialLodValidated);
+            meta.addProperty("initial_state_policy",source.wide==null?"bounded_geometry_frame_zero":"paused_column_fingerprints_and_bounded_geometry_frame_zero");
             meta.addProperty("sections_tracked",allowed.size());
             meta.addProperty("coverage",source.wide==null?"compact_model_and_fluid":"detailed_and_sampled_LOD_surface");
             meta.addProperty("lod_variants",lodVariants);meta.addProperty("lod_columns_updated",lodColumnsUpdated);
@@ -497,6 +565,9 @@ public final class WorldBridgeExport {
         final int totalSections;
         final int[] sectionCoords;
         final TerrainLodPlan.Plan wide;
+        final List<Long> fingerprintKeys;
+        final Map<Long,byte[]> baselineFingerprints = new HashMap<>();
+        int fingerprintBeforeCursor, fingerprintAfterCursor;
         final Set<Long> lostColumns = new HashSet<>();
         final Map<Long, Surface> lodSamples = new HashMap<>();
         final long[] tierQuads = new long[4];
@@ -532,6 +603,7 @@ public final class WorldBridgeExport {
             this.chunksDir = outDir.resolve("chunks");
             this.config = config;
             this.wide = wide;
+            this.fingerprintKeys = wide!=null && shotId!=null ? TerrainFingerprint.withHalo(wide) : List.of();
             this.dispatcher = mc.getBlockRenderer();
             this.blockColors = mc.getBlockColors();
             this.shotId = shotId;
@@ -604,14 +676,24 @@ public final class WorldBridgeExport {
             if (failed) {
                 return true;
             }
+            if(fingerprintBeforeCursor<fingerprintKeys.size()){
+                fingerprintBatch(false);
+                if(failed)return true;
+                fingerprintProgress();
+                return false;
+            }
             long batchStart = 0;
             if (cursor < totalSections || wide != null && lodCursor < wide.lod().size()) {
                 batchStart = System.nanoTime();
                 int budget = config.sectionsPerTick;
                 long limit = wide == null ? Long.MAX_VALUE : wide.settings().tickBudgetMs()*1_000_000L;
-                for (int i = 0; i < budget && cursor < totalSections
-                        && (i==0 || System.nanoTime()-batchStart<limit); i++) {
-                    processNextSection();
+                int scans=0,heavy=0;
+                while(cursor<totalSections && heavy<budget && scans<(wide==null?budget:256)
+                       && writer.pending.get()<MAX_WRITER_PENDING
+                       && (scans==0||System.nanoTime()-batchStart<limit)){
+                    scans++;
+                    if(processNextSection())heavy++;
+                    if(failed)return true;
                     if (writer.error != null) {
                         fail("writer error: " + writer.error);
                         return true;
@@ -619,8 +701,10 @@ public final class WorldBridgeExport {
                 }
                 if (wide != null && cursor>=totalSections) {
                     for (int i=0; i<wide.settings().columnsPerTick() && lodCursor<wide.lod().size()
+                            && writer.pending.get()<MAX_WRITER_PENDING
                             && (i==0 || System.nanoTime()-batchStart<limit); i++) {
                         processNextLodColumn();
+                        if(failed)return true;
                         if (writer.error != null) {
                             fail("writer error: " + writer.error);
                             return true;
@@ -650,6 +734,12 @@ public final class WorldBridgeExport {
                         fail("atlas dump timed out (atlas_0.png not produced)");
                         return true;
                     }
+                    return false;
+                }
+                if(fingerprintAfterCursor<fingerprintKeys.size()){
+                    fingerprintBatch(true);
+                    if(failed)return true;
+                    fingerprintProgress();
                     return false;
                 }
                 if (!finalized) {
@@ -700,7 +790,34 @@ public final class WorldBridgeExport {
             }
         }
 
-        void processNextSection() {
+        void fingerprintProgress(){
+            long now=System.nanoTime();
+            if(now-lastProgressNanos>=2_000_000_000L){lastProgressNanos=now;sendProgress(now);}
+        }
+
+        void fingerprintBatch(boolean after){
+            long start=System.nanoTime(),limit=wide.settings().tickBudgetMs()*1_000_000L;
+            for(int count=0;count<wide.settings().columnsPerTick()&&(count==0||System.nanoTime()-start<limit);count++){
+                int next=after?fingerprintAfterCursor:fingerprintBeforeCursor;
+                if(next>=fingerprintKeys.size())break;
+                long key=fingerprintKeys.get(next);
+                byte[] fingerprint=TerrainFingerprint.column(level,key);
+                TerrainLodPlan.Column planned=wide.columns().get(key);
+                if(planned!=null&&planned.tier()==0&&fingerprint.length==0){
+                    fail("Required full-detail chunk unloaded during capture. Keep replay paused and chunks loaded.");return;
+                }
+                if(after){
+                    if(!TerrainFingerprint.same(baselineFingerprints.get(key),fingerprint)){
+                        fail("Terrain changed during paused snapshot. Wait for loaded replay chunks and retry.");return;
+                    }
+                    fingerprintAfterCursor++;
+                }else{
+                    baselineFingerprints.put(key,fingerprint);fingerprintBeforeCursor++;
+                }
+            }
+        }
+
+        boolean processNextSection() {
             int idx = cursor * 3;
             int sx = sectionCoords[idx], sy = sectionCoords[idx + 1], sz = sectionCoords[idx + 2];
             cursor++;
@@ -709,21 +826,25 @@ public final class WorldBridgeExport {
             if (chunk == null) {
                 skipped++;
                 skippedSections.add(new int[]{sx, sy, sz});
-                if (wide != null) lostColumns.add(TerrainLodPlan.key(sx,sz));
-                return;
+                if (wide != null) {
+                    lostColumns.add(TerrainLodPlan.key(sx,sz));
+                    fail("Required full-detail chunk unloaded during capture; no detail will be demoted or silently omitted.");
+                }
+                return false;
             }
             if (wide != null && chunk.getSection(level.getSectionIndex(sy << 4)).hasOnlyAir()) {
                 empty++;
-                return;
+                return false;
             }
             SectionData data = extractSection(sx, sy, sz);
             if (data.quadCount() == 0) {
                 empty++;
-                return;
+                return true;
             }
             submitted++;
             writer.submit(sx, sy, sz, data);
             tierQuads[0] += data.quadCount();
+            return true;
         }
 
         SectionData extractSection(int sx, int sy, int sz) {
@@ -887,7 +1008,10 @@ public final class WorldBridgeExport {
                 if (id > 0xFFFF) {
                     throw new IllegalStateException("The block atlas uses too many sprites for WorldBridge WBC2.");
                 }
-                int x=sprite.getX(), y=sprite.getY(), w=contents.width(), h=contents.height();
+                // getX/getY point at the padded allocation on mipmapped atlases.
+                // Use the same content origin as the vertex UVs.
+                int x=Math.round(sprite.getU0()*atlasWidth), y=Math.round(sprite.getV0()*atlasHeight);
+                int w=contents.width(), h=contents.height();
                 if (x<0 || y<0 || w<=0 || h<=0 || (long)x+w>atlasWidth || (long)y+h>atlasHeight) {
                     throw new IllegalStateException("Invalid block atlas rectangle for " + name);
                 }
@@ -908,6 +1032,10 @@ public final class WorldBridgeExport {
             String text = String.format("WorldBridge export: %d/%d sections, %d quads, %.0fs",
                 processed, totalSections, writer.quadsTotal.get(), seconds);
             if (wide != null) text += " | LOD " + lodCursor + "/" + wide.lod().size() + " columns";
+            if(!fingerprintKeys.isEmpty()){
+                text+=" | source check "+fingerprintBeforeCursor+"/"+fingerprintKeys.size()+" | stability "+fingerprintAfterCursor+"/"+fingerprintKeys.size();
+            }
+            text+=" | writer queue "+writer.pending.get();
             if (mc.player != null) {
                 mc.player.displayClientMessage(Component.literal(text), true);
             }
@@ -1060,9 +1188,11 @@ public final class WorldBridgeExport {
             if (wide==null) return "";
             int captured=wide.columns().size()-lostColumns.size();
             int unavailable=wide.requested()-captured;
-            return "Terrain coverage: " + captured + "/" + wide.requested() + " requested columns, "
+            return "Full geometry: "+wide.detailed().size()+"/"+wide.requestedDetailedColumns()+" requested inner columns, radius "+wide.cutoff(0)
+                +", missing "+wide.unavailableDetailedColumns()+" unloaded; captured at full dimension height. Terrain coverage: "
+                + captured + "/" + wide.requested() + " requested columns, "
                 + unavailable + " omitted (unloaded " + (wide.requested()-wide.loaded())
-                + ", budget " + wide.budgetOmitted() + ", lost " + lostColumns.size() + ").";
+                + ", far budget " + wide.budgetOmitted() + ", lost " + lostColumns.size() + ").";
         }
 
         void writeWideManifest(Writer w) throws IOException {
@@ -1076,6 +1206,8 @@ public final class WorldBridgeExport {
                 +"\"requested_columns\":"+wide.requested()+",\"loaded_columns\":"+wide.loaded()+","
                 +"\"captured_columns\":"+(wide.columns().size()-lostColumns.size())+","
                 +"\"unloaded_columns\":"+(wide.requested()-wide.loaded())+",\"lost_columns\":"+lostColumns.size()+","
+                +"\"full_detail_radius_chunks\":"+wide.cutoff(0)+",\"full_detail_requested_columns\":"+wide.requestedDetailedColumns()+","
+                +"\"full_detail_unloaded_columns\":"+wide.unavailableDetailedColumns()+",\"full_height_geometry\":true,"
                 +"\"budget_omitted_columns\":"+wide.budgetOmitted()+",\"detail_budget_demoted_columns\":"+wide.detailFallback()+","
                 +"\"y_min\":"+wide.minY()+",\"y_max\":"+wide.maxY()+","
                 +"\"max_detail_sections\":"+wide.settings().maxDetailSections()+",\"max_loaded_columns\":"+wide.settings().maxLoadedColumns()+","
