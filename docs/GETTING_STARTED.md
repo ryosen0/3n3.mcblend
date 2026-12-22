@@ -1,7 +1,7 @@
 # Getting started with 3n3.mcblend
 
 This integrated development candidate contains Minecraft exporter **0.8.7**
-and Blender add-on **1.11.1**. Candidate builds are experimental. Do not
+and Blender add-on **1.11.2**. Candidate builds are experimental. Do not
 overwrite your existing project or a working game profile.
 
 ## 1. Install
@@ -18,7 +18,7 @@ is the supported test target; Render Optimization requires Blender 5.3+.
 3. If installing manually, remove the previous MCBlend JAR from that profile,
    place `mcblend-0.8.7.jar` in its mods folder, then use Blender **Edit →
    Preferences → Add-ons → Install from Disk** to select
-   `worldbridge_importer-1.11.1.zip`. Enable 3n3.mcblend / WorldBridge.
+   `worldbridge_importer-1.11.2.zip`. Enable 3n3.mcblend / WorldBridge.
 
 ## 2. Capture one shot from Flashback
 
@@ -109,6 +109,13 @@ hide conservative off-camera distant batches only under supported lighting
 and camera conditions. Compare an actual frame before rendering, and use
 **Restore Smart-Hidden Terrain** before changing camera, lighting or timeline.
 No render-speed guarantee is implied. See [Render Optimization](RENDER_OPTIMIZATION.md).
+
+For actual fewer polygons rather than only fewer objects, restore any smart-hidden
+terrain, then choose **Create Geometry-Optimized Copy** and another new filename.
+This experimental pass merges only compatible static horizontal grass and
+bedrock faces, with recorded UV rotations packed into the copy. Dynamic and
+protected columns, partial faces, water and other materials remain untouched.
+See [Actual Geometry Reduction](GREEDY_TERRAIN.md).
 
 ## Troubleshooting and older workflow
 

@@ -34,3 +34,7 @@ parts retained their identities. The material backend swapped and restored
 far batches safe to hide. The original scene was not saved/modified.
 
 This was an in-memory structural test. Subsequent integrated saved-copy/reopen and matched EEVEE frame tests are documented in [v1.1 validation](V1.1-VALIDATION.md); those individual timings are not a speed guarantee.
+
+For optional actual polygon reduction on another separate render copy, see
+[Actual geometry reduction (experimental)](GREEDY_TERRAIN.md). Batching alone
+still preserves polygon counts.

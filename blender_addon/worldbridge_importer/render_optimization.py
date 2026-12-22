@@ -616,6 +616,8 @@ class MCBLEND_PT_render_optimization(bpy.types.Panel):
                 if not locked_camera_matches(s):
                     box.label(text="Camera changed—open original!",icon="ERROR")
             except Exception:pass
+        from . import greedy_terrain
+        greedy_terrain.draw(l,s)
         box=l.box();box.label(text="Camera Path Visibility")
         box.operator("mcblend.analyze_camera_path",icon="VIEW_CAMERA")
         report=_ANALYSIS.get(s.as_pointer())
@@ -634,6 +636,10 @@ class MCBLEND_PT_render_optimization(bpy.types.Panel):
 _CLASSES=(MCBLEND_OT_render_batch_copy,MCBLEND_OT_render_batch_analyze,MCBLEND_OT_camera_path_analyze,MCBLEND_OT_smart_hide_far,MCBLEND_OT_smart_restore_far,MCBLEND_PT_render_optimization)
 def register():
     for cls in _CLASSES:bpy.utils.register_class(cls)
+    from . import greedy_terrain
+    greedy_terrain.register()
 def unregister():
+    from . import greedy_terrain
+    greedy_terrain.unregister()
     for cls in reversed(_CLASSES):bpy.utils.unregister_class(cls)
 # Registered only by MCBlend's package lifecycle.

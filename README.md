@@ -4,7 +4,7 @@
 
 3n3.mcblend captures the replay world's terrain, camera, entity geometry, props, animation tracks, and visual details, then imports them into Blender. Change the camera, lighting, texture packs, materials, and compositing without re-recording gameplay.
 
-Integrated v1.1 development candidate • Minecraft mod **0.8.7** and Blender add-on **1.11.1**. Candidate builds are not stable releases. See [migration and QA notes](docs/RESCUE.md).
+Integrated v1.1 development candidate • Minecraft mod **0.8.7** and Blender add-on **1.11.2**. Candidate builds are not stable releases. See [migration and QA notes](docs/RESCUE.md).
 
 [Previous release v1.0](https://github.com/ryosen0/3n3.mcblend/releases/tag/v1.0) · [Getting started](docs/GETTING_STARTED.md) · [v1.1 validation and limits](docs/V1.1-VALIDATION.md)
 
@@ -22,6 +22,7 @@ Integrated v1.1 development candidate • Minecraft mod **0.8.7** and Blender ad
 - Original and replacement resource packs, animated texture metadata, offline-packed images, and reversible material changes.
 - Five editable look presets, camera effects, water controls, and optional animated environment-reference lighting.
 - Optional [Render Optimization](docs/RENDER_OPTIMIZATION.md) for a separate EEVEE render-only copy, grouping distant static terrain without discarding editable source.
+- Experimental [actual polygon reduction](docs/GREEDY_TERRAIN.md) for compatible static grass tops and bedrock undersides with packed recorded UV orientation, creating another separate copy. No guaranteed render speed improvement.
 - Non-destructive horizon styling, adjustable atmosphere and ocean extension only from observed captured water edges. See [Horizon](docs/HORIZON.md).
 
 ## Tested compatibility
