@@ -18,7 +18,7 @@ public abstract class FlashbackExportMixin {
     @Inject(method = "finishFrameNormal", at = @At("HEAD"), cancellable = true, require = 0, remap = false)
     private void worldbridge$commitOutputFrame(CallbackInfoReturnable<Boolean> ci) {
         CameraCapture.onFlashbackFrameCommitted(this);
-        if(mcblend.FlashbackBlenderExport.abortOwnedSurfaceFrame(this))ci.setReturnValue(true);
+        if(mcblend.FlashbackBlenderExport.abortOwnedTerrainFrame(this))ci.setReturnValue(true);
     }
 }
 

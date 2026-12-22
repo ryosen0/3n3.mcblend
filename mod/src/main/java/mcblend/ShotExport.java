@@ -40,9 +40,14 @@ final class ShotExport {
     }
 
     static String startChunks(Minecraft mc,Integer requested,Integer detail,boolean surface) {
+        return startChunks(mc,requested,detail,surface,null);
+    }
+
+    static String startChunks(Minecraft mc,Integer requested,Integer detail,boolean surface,Integer maxColumns) {
         try {
             var settings=McblendConfig.lodSettings();
-            if(detail!=null)settings=settings.withDetailRadius(detail);
+            if(detail!=null)settings=settings.withSelectedDetailRadius(detail);
+            if(maxColumns!=null)settings=settings.withSelectedLoadedLimit(maxColumns);
             return startInternal(mc,null,null,settings,requested==null?settings.radius():requested,surface);
         } catch (IOException | IllegalArgumentException e) {
             return e.getMessage();

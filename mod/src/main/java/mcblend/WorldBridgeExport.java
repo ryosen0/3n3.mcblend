@@ -292,16 +292,19 @@ public final class WorldBridgeExport {
         b.note(pos);
         for (Direction dir:Direction.values()) b.note(pos.relative(dir));
     }
-    static String surfaceValidationIssue(){
+    static String archiveValidationIssue(){
         BlockMotion b=blockMotion;
-        return b!=null&&b.source.surfaceMode?b.warning:null;
+        return b!=null&&b.source.wide!=null?b.warning:null;
     }
 
     static void verifySurfacePosition(double x,double y,double z,String actor) {
         BlockMotion b=blockMotion;
-        if(b==null||b.warning!=null||!b.source.surfaceMode)return;
+        if(b==null||b.warning!=null||b.source.wide==null)return;
         if(!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z))return;
-        if(b.source.surfaceOmitted(((int)Math.floor(x))>>4,((int)Math.floor(y))>>4,((int)Math.floor(z))>>4))
+        int sx=((int)Math.floor(x))>>4,sy=((int)Math.floor(y))>>4,sz=((int)Math.floor(z))>>4;
+        var col=b.source.wide.columns().get(TerrainLodPlan.key(sx,sz));
+        if(col==null||col.tier()!=0){b.warning=actor+" entered terrain without an exact source archive. Increase the Exact source archive radius.";return;}
+        if(b.source.surfaceOmitted(sx,sy,sz))
             b.warning=actor+" entered uncaptured underground terrain. Re-export in Full/caves mode.";
     }
 
@@ -408,6 +411,10 @@ public final class WorldBridgeExport {
             if (source.surfaceOmitted(s.x(),s.y(),s.z())) {
                 warning="Replay changed geometry outside the surface envelope. Re-export in Full/caves mode.";return;
             }
+            if(source.wide!=null){
+                var c=source.wide.columns().get(TerrainLodPlan.key(s.x(),s.z()));
+                if(c==null||c.tier()>0){warning="Replay changed terrain without an exact source archive. Increase Exact source archive radius; exact dynamic geometry cannot be reconstructed.";return;}
+            }
             if (allowed.contains(s))dirty.add(s);
             // The coarse surface and its edge faces depend on neighbouring columns.
             noteLod(s.x(),s.z());noteLod(s.x()-1,s.z());noteLod(s.x()+1,s.z());
@@ -452,6 +459,9 @@ public final class WorldBridgeExport {
                     }
                     if(source.surfaceMode&&!changed.isEmpty()){
                         warning="Surface baseline changed at frame zero; retry exact start or choose Full/caves mode.";return;
+                    }
+                    for(var col:source.wide.lod())if(changed.contains(TerrainLodPlan.key(col.cx(),col.cz()))){
+                        warning="Sampled-only terrain changed at frame zero. Increase Exact source archive radius.";return;
                     }
                     for(Section s:allowed)if(changed.contains(TerrainLodPlan.key(s.x(),s.z())))dirty.add(s);
                     for(var col:source.wide.lod()){
@@ -611,6 +621,10 @@ public final class WorldBridgeExport {
         final boolean surfaceMode;
         final Map<Long,SurfaceEnvelope.Profile> surfaceProfiles=new HashMap<>();
         final Map<Long,Integer> surfaceFloors=new HashMap<>();
+        final List<TerrainLodPlan.Column> previewColumns;
+        final Map<Long,TerrainLodPlan.Column> previewByColumn=new HashMap<>();
+        Set<Long> sourceGeometryColumns;
+        int previewCursor;
         int surfaceOmittedSections;
         final List<Long> fingerprintKeys;
         final Map<Long,byte[]> baselineFingerprints = new HashMap<>();
@@ -651,6 +665,16 @@ public final class WorldBridgeExport {
             this.config = config;
             this.wide = wide;
             this.surfaceMode=surface&&wide!=null;
+            if(wide==null)previewColumns=List.of();
+            else {
+                List<TerrainLodPlan.Column> plannedPreviews=new ArrayList<>();
+                for(var c:wide.detailed())if(c.distance()>TerrainLodPlan.MIN_FULL_RADIUS){
+                    int tier=c.distance()<=32?1:c.distance()<=64?2:3;
+                    var proxy=new TerrainLodPlan.Column(c.cx(),c.cz(),c.distance(),tier,wide.stride(tier));
+                    plannedPreviews.add(proxy);previewByColumn.put(TerrainLodPlan.key(c.cx(),c.cz()),proxy);
+                }
+                previewColumns=List.copyOf(plannedPreviews);
+            }
             this.fingerprintKeys = wide!=null && shotId!=null ? TerrainFingerprint.withHalo(wide) : List.of();
             this.dispatcher = mc.getBlockRenderer();
             this.blockColors = mc.getBlockColors();
@@ -711,7 +735,7 @@ public final class WorldBridgeExport {
         void begin() throws IOException {
             Files.createDirectories(chunksDir);
             TextureUtil.writeAsPNG(outDir, "atlas", atlasGpu, 0, i -> i);
-            this.writer = new SectionWriter(chunksDir);
+            this.writer = new SectionWriter(chunksDir,outDir.resolve("preview_chunks"));
         }
 
         boolean tick() {
@@ -731,7 +755,7 @@ public final class WorldBridgeExport {
                 return false;
             }
             long batchStart = 0;
-            if (cursor < totalSections || wide != null && lodCursor < wide.lod().size()) {
+            if (cursor < totalSections || wide != null && (lodCursor < wide.lod().size()||previewCursor<previewColumns.size())) {
                 batchStart = System.nanoTime();
                 int budget = config.sectionsPerTick;
                 long limit = wide == null ? Long.MAX_VALUE : wide.settings().tickBudgetMs()*1_000_000L;
@@ -759,6 +783,14 @@ public final class WorldBridgeExport {
                         }
                     }
                 }
+                if(wide!=null&&cursor>=totalSections&&lodCursor>=wide.lod().size()&&(sourceGeometryColumns!=null||writer.idle())){
+                    if(sourceGeometryColumns==null){sourceGeometryColumns=new HashSet<>();for(var result:writer.results){var c=wide.columns().get(TerrainLodPlan.key(result.cx,result.cz));if(c!=null&&c.tier()==0)sourceGeometryColumns.add(TerrainLodPlan.key(result.cx,result.cz));}}
+                    for(int i=0;i<wide.settings().columnsPerTick()&&previewCursor<previewColumns.size()
+                            &&writer.pending.get()<MAX_WRITER_PENDING&&(i==0||System.nanoTime()-batchStart<limit);i++){
+                        processNextPreviewColumn();if(failed)return true;
+                        if(writer.error!=null){fail("writer error: "+writer.error);return true;}
+                    }
+                }
                 long batchNanos = System.nanoTime() - batchStart;
                 totalBatchNanos += batchNanos;
                 maxBatchNanos = Math.max(maxBatchNanos, batchNanos);
@@ -771,7 +803,7 @@ public final class WorldBridgeExport {
                 sendProgress(now);
             }
 
-            if (cursor >= totalSections && (wide == null || lodCursor >= wide.lod().size()) && writer.idle()) {
+            if (cursor >= totalSections && (wide == null || lodCursor >= wide.lod().size()&&previewCursor>=previewColumns.size()) && writer.idle()) {
                 if (writer.error != null) {
                     fail("writer error: " + writer.error);
                     return true;
@@ -1117,7 +1149,7 @@ public final class WorldBridgeExport {
             double seconds = (now - startNanos) / 1_000_000_000.0;
             String text = String.format("WorldBridge export: %d/%d sections, %d quads, %.0fs",
                 processed, totalSections, writer.quadsTotal.get(), seconds);
-            if (wide != null) text += " | LOD " + lodCursor + "/" + wide.lod().size() + " columns";
+            if (wide != null) text += " | LOD " + lodCursor + "/" + wide.lod().size() + " | Preview " + previewCursor + "/" + previewColumns.size() + " columns";
             if(!fingerprintKeys.isEmpty()){
                 text+=" | source check "+fingerprintBeforeCursor+"/"+fingerprintKeys.size()+" | stability "+fingerprintAfterCursor+"/"+fingerprintKeys.size();
             }
@@ -1205,11 +1237,22 @@ public final class WorldBridgeExport {
                 lostColumns.add(TerrainLodPlan.key(column.cx(),column.cz()));
                 return;
             }
+            lodSamples.clear();
             Map<Integer,SectionData> groups=extractLodColumn(column);
+            lodSamples.clear();
             for (var entry:groups.entrySet()) {
                 writer.submit(column.cx(),entry.getKey(),column.cz(),entry.getValue());
                 tierQuads[column.tier()]+=entry.getValue().quadCount();
             }
+        }
+        void processNextPreviewColumn(){
+            var column=previewColumns.get(previewCursor++);
+            if(!sourceGeometryColumns.contains(TerrainLodPlan.key(column.cx(),column.cz())))return;
+            if(level.getChunkSource().getChunkNow(column.cx(),column.cz())==null){fail("Exact archive column unloaded before preview was captured");return;}
+            lodSamples.clear();
+            Map<Integer,SectionData> groups=extractLodColumn(column);
+            lodSamples.clear();
+            for(var entry:groups.entrySet())writer.submitPreview(column.cx(),entry.getKey(),column.cz(),entry.getValue());
         }
         Map<Integer,SectionData> extractLodColumn(TerrainLodPlan.Column column){
             int bx=column.cx()<<4,bz=column.cz()<<4,stride=column.stride();
@@ -1304,7 +1347,7 @@ public final class WorldBridgeExport {
                 w.write("{\"tier\":"+i+",\"max_distance_chunks\":"+wide.cutoff(i)+",\"sample_stride\":"+wide.stride(i)
                     +",\"columns\":"+counts[i]+",\"quads\":"+tierQuads[i]+"}");
             }
-            w.write("],\"captured_runs\":[");
+            w.write("],\"exact_archive_radius_chunks\":"+wide.cutoff(0)+",\"preview_full_radius_chunks\":"+TerrainLodPlan.MIN_FULL_RADIUS+",\"preview_columns\":"+previewColumns.size()+",\"archive_disk_limit_bytes\":"+SectionWriter.DISK_LIMIT+",\"archive_bytes_written\":"+writer.bytesWritten+",\"captured_runs\":[");
             boolean first=true;
             for(int z=wide.cz()-wide.radius();z<=wide.cz()+wide.radius();z++) {
                 int runStart=0, runTier=-1;
@@ -1467,6 +1510,13 @@ public final class WorldBridgeExport {
                     }
                     w.write('}');
                 }
+                w.write("],\n\"preview_chunks\":[");
+                var previewResults=new ArrayList<>(writer.previewResults);
+                previewResults.sort(java.util.Comparator.comparingInt((ChunkResult r)->r.cz).thenComparingInt(r->r.cx).thenComparingInt(r->r.cy));
+                for(int i=0;i<previewResults.size();i++){
+                    var r=previewResults.get(i);if(i>0)w.write(',');var p=previewByColumn.get(TerrainLodPlan.key(r.cx,r.cz));
+                    w.write("{\"cx\":"+r.cx+",\"cy\":"+r.cy+",\"cz\":"+r.cz+",\"quads\":"+r.quads+",\"file\":\"preview_chunks/"+r.fileName+"\",\"lod\":"+p.tier()+",\"sample_stride\":"+p.stride()+"}");
+                }
                 w.write("],\n\"skipped_sections\":[");
                 for (int i = 0; i < skippedSorted.size(); i++) {
                     int[] p = skippedSorted.get(i);
@@ -1560,20 +1610,25 @@ public final class WorldBridgeExport {
     private static final class SectionTask {
         final int cx, cy, cz;
         final SectionData data;
+        final boolean preview;
 
-        SectionTask(int cx, int cy, int cz, SectionData data) {
+        SectionTask(int cx, int cy, int cz, SectionData data,boolean preview) {
             this.cx = cx;
             this.cy = cy;
             this.cz = cz;
-            this.data = data;
+            this.data = data;this.preview=preview;
         }
     }
 
     private static final class SectionWriter {
-        static final SectionTask POISON = new SectionTask(0, 0, 0, null);
-        final Path chunksDir;
+        static final SectionTask POISON = new SectionTask(0, 0, 0, null,false);
+        static final long DISK_LIMIT=4L*1024*1024*1024;
+        static final long DISK_RESERVE=1024L*1024*1024;
+        final Path chunksDir,previewDir;
         final BlockingQueue<SectionTask> queue = new LinkedBlockingQueue<>();
         final ConcurrentLinkedQueue<ChunkResult> results = new ConcurrentLinkedQueue<>();
+        final ConcurrentLinkedQueue<ChunkResult> previewResults=new ConcurrentLinkedQueue<>();
+        long bytesWritten;
         final AtomicInteger pending = new AtomicInteger();
         final AtomicLong quadsTotal = new AtomicLong();
         volatile long writeNanos;
@@ -1581,8 +1636,9 @@ public final class WorldBridgeExport {
         volatile boolean stopped;
         final Thread thread;
 
-        SectionWriter(Path chunksDir) {
-            this.chunksDir = chunksDir;
+        SectionWriter(Path chunksDir,Path previewDir) throws IOException {
+            this.chunksDir = chunksDir;this.previewDir=previewDir;Files.createDirectories(previewDir);
+            if(Files.getFileStore(chunksDir).getUsableSpace()<DISK_RESERVE)throw new IOException("Terrain archive needs at least 1 GiB free disk space");
             this.thread = new Thread(this::run, "mcblend-writer");
             this.thread.setDaemon(true);
             this.thread.start();
@@ -1590,8 +1646,10 @@ public final class WorldBridgeExport {
 
         void submit(int cx, int cy, int cz, SectionData data) {
             pending.incrementAndGet();
-            queue.add(new SectionTask(cx, cy, cz, data));
+            queue.add(new SectionTask(cx, cy, cz, data,false));
         }
+
+        void submitPreview(int cx,int cy,int cz,SectionData data){pending.incrementAndGet();queue.add(new SectionTask(cx,cy,cz,data,true));}
 
         boolean idle() {
             return pending.get() == 0;
@@ -1612,10 +1670,13 @@ public final class WorldBridgeExport {
                     if (error == null) {
                         long t0 = System.nanoTime();
                         String fileName = task.cx + "_" + task.cy + "_" + task.cz + ".wbc";
-                        int quads = writeWbc(chunksDir.resolve(fileName), task.data);
+                        if(Files.getFileStore(chunksDir).getUsableSpace()<DISK_RESERVE)throw new IOException("Terrain archive stopped before disk reserve was exhausted");
+                        Path file=(task.preview?previewDir:chunksDir).resolve(fileName);
+                        int quads = writeWbc(file, task.data);
+                        long bytes=Files.size(file);if(bytesWritten+bytes>DISK_LIMIT){Files.deleteIfExists(file);throw new IOException("Terrain archive exceeds 4 GiB budget; reduce Exact source archive radius");}bytesWritten+=bytes;
                         writeNanos += System.nanoTime() - t0;
-                        results.add(new ChunkResult(task.cx, task.cy, task.cz, quads, fileName));
-                        quadsTotal.addAndGet(quads);
+                        (task.preview?previewResults:results).add(new ChunkResult(task.cx, task.cy, task.cz, quads, fileName));
+                        if(!task.preview)quadsTotal.addAndGet(quads);
                     }
                 } catch (Throwable t) {
                     error = t;

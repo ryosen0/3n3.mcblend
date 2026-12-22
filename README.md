@@ -4,13 +4,14 @@
 
 3n3.mcblend captures the replay world's terrain, camera, entity geometry, props, animation tracks, and visual details, then imports them into Blender. Change the camera, lighting, texture packs, materials, and compositing without re-recording gameplay.
 
-Experimental RC7 development build • Minecraft mod **0.8.5** and Blender add-on **1.10.1**. Candidate builds are not stable releases. See [migration and QA notes](docs/RESCUE.md).
+Experimental RC8 development build • Minecraft mod **0.8.6** and Blender add-on **1.11.0**. Candidate builds are not stable releases. See [migration and QA notes](docs/RESCUE.md).
 
 [Previous release v1.0](https://github.com/ryosen0/3n3.mcblend/releases/tag/v1.0) · [Getting started](docs/GETTING_STARTED.md) · [Validation and limitations](docs/VALIDATION.md)
 
 ## Features
 
 - Terrain geometry with native UVs, texture atlases, and distance-based level of detail (LOD).
+- Independent exact source archive and coarse preview tiers, with reversible Blender region restoration. See [dual archive workflow and limits](docs/RC8-DUAL-ARCHIVE.md).
 - Default Surface capture and optional Full/caves capture with explicit underground coverage boundaries. See [capture scope and limitations](docs/RC7-SURFACE.md).
 - Optional source-backed region streaming, per-region source coverage checks, and a shared origin based on the recorded player's first-frame feet. See [region workflow and verification](docs/RC6-REGIONS.md).
 - Flashback camera tracks and separate camera takes with matching frame rate.

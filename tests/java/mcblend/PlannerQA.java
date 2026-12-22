@@ -30,8 +30,13 @@ public class PlannerQA{
   require(outer.columns().get(TerrainLodPlan.key(128,0)).tier()==3,"max radius");
   var detail20=TerrainLodPlan.create(0,0,32,-64,319,huge.withDetailRadius(20),(x,z)->true);
   require(detail20.cutoff(0)==20&&detail20.detailed().size()==1681&&detail20.detailFallback()==0,"larger explicit detail");
-  expectFail(()->TerrainLodPlan.create(0,0,32,-64,319,huge.withDetailRadius(32),(x,z)->true),"section hard cap");
-  expectFail(()->TerrainLodPlan.create(0,0,16,-512,511,huge,(x,z)->true),"tall dimension exceeds hard cap");
+  var archive32=TerrainLodPlan.create(0,0,32,-64,319,huge.withDetailRadius(32),(x,z)->true);require(archive32.detailed().size()==4225&&archive32.lod().isEmpty(),"32 exact archive preserves all loaded columns");
+  var wide64=TerrainLodPlan.create(0,0,64,-64,319,huge.withSelectedDetailRadius(32),(x,z)->true);
+  require(wide64.detailed().size()==4225&&wide64.lod().size()==12416&&wide64.budgetOmitted()==0,"64 total / 32 exact / 12416 sampled");
+  var chosen=TerrainLodPlan.create(0,0,64,-64,319,huge.withDetailRadius(64).withSelectedDetailRadius(32),(x,z)->true);
+  require(chosen.cutoff(0)==32,"explicit UI slider overrides larger old config");
+  expectFail(()->TerrainLodPlan.create(0,0,64,-64,319,huge.withDetailRadius(64),(x,z)->true),"section hard cap");
+  expectFail(()->TerrainLodPlan.create(0,0,16,-4096,4095,huge,(x,z)->true),"tall dimension exceeds hard cap");
   var hugeSparse=TerrainLodPlan.create(0,0,128,-512,511,huge.withDetailRadius(64),(x,z)->x==0&&z==0);
   require(hugeSparse.detailed().size()==1&&hugeSparse.sectionCount()==64,"sparse tall allowed if actual loaded budget fits");
   expectFail(()->TerrainLodPlan.create(1_875_000,0,16,-64,319,huge,(x,z)->true),"world border");

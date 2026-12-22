@@ -105,11 +105,12 @@ def load_block_motion(shot,camera):
  path=sidecar(camera);manifest=read_manifest(Path(shot['wb_manifest']))
  d,groups,tiers=validate(path,camera,manifest)
  initial_complete,initial_warning=_initial_capture_status(d)
- if shot.get('wb_region_streaming'):
-  # New camera takes may change previously deferred sections. Restore their exact captured
-  # base (or sampled base, if that was all the producer recorded) before building variants.
-  from .region_stream import load_missing
-  load_missing(shot,set(groups),max_quads=4_000_000)
+ if shot.get('wb_region_manifest_sha256') and shot.get('wb_mesh_mode')=='CHUNKS':
+  # Dynamic columns are protected for every attached camera take, not just individual sections.
+  from .region_stream import load_missing,remember_protected,index_chunks,column_keys
+  columns=remember_protected(shot,groups)
+  if groups:
+   load_missing(shot,column_keys(index_chunks(manifest),columns),max_quads=4_000_000)
  originals={tuple(int(o[f'wb_{v}']) for v in ('cx','cy','cz')):o for o in shot.all_objects
             if o.type=='MESH' and o.get('wb_manifest')==shot['wb_manifest'] and 'wb_cx' in o and not o.get('wb_block_variant')}
  if not originals and groups:raise ValueError('Import chunk meshes to enable section animations')

@@ -30,12 +30,12 @@ public class OneButtonMockQA{
   ShotExport.validBaseline=true;
   prepare();job=Flashback.EXPORT_JOB;require(ShotExport.selectedSurface,"Surface is the default");FlashbackBlenderExport.onNativeJobStarting(job);
   WorldBridgeExport.warning="Camera entered underground";
-  require(!FlashbackBlenderExport.abortOwnedSurfaceFrame(other),"unrelated job cannot be stopped");
-  require(FlashbackBlenderExport.abortOwnedSurfaceFrame(job),"owned surface frame requests native stop");
+  require(!FlashbackBlenderExport.abortOwnedTerrainFrame(other),"unrelated job cannot be stopped");
+  require(FlashbackBlenderExport.abortOwnedTerrainFrame(job),"owned surface frame requests native stop");
   job.running=false;Flashback.EXPORT_JOB=null;tick(1);require(!ShotExport.active()&&ShotExport.finishes==2&&mc.keyboardHandler.value.equals("untouched"),"surface failure never publishes clipboard");
   ImGui.click="Vertical capture: Surface (switch to Full/caves)##mcblend";FlashbackBlenderExport.renderExportControls();
   prepare();job=Flashback.EXPORT_JOB;require(!ShotExport.selectedSurface,"Full/caves toggle carried into capture");FlashbackBlenderExport.onNativeJobStarting(job);
-  require(!FlashbackBlenderExport.abortOwnedSurfaceFrame(job),"Full/caves bypasses surface-only stop");WorldBridgeExport.warning=null;
+  WorldBridgeExport.warning=null;require(!FlashbackBlenderExport.abortOwnedTerrainFrame(job),"Full/caves completes with valid exact source");
   job.running=false;Flashback.EXPORT_JOB=null;tick(1);require(ShotExport.finishes==3,"Full mode completes normally");
   FabricLoader.version="0.39.9";click();tick(40);require(ShotExport.starts==8 && !FlashbackBlenderExport.supported(),"version guard");
   System.out.println("PASS: mock exact seek, terrain ready, duplicate guard, native settings, finalization clipboard, cancellation, native export isolation, version guard");

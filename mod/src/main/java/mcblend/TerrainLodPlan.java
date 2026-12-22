@@ -11,7 +11,7 @@ import java.util.Properties;
 final class TerrainLodPlan {
     static final int MIN_FULL_RADIUS = 16;
     static final int MAX_RADIUS = 128;
-    static final int MAX_DETAIL_SECTIONS = 65_536;
+    static final int MAX_DETAIL_SECTIONS = 262_144;
     static final int MIN_WORLD = -30_000_000;
     static final int MAX_WORLD = 29_999_999;
 
@@ -49,6 +49,19 @@ final class TerrainLodPlan {
             int detail=Math.max(detailRadius,Math.max(MIN_FULL_RADIUS,Math.min(MAX_RADIUS,requested)));
             return new Settings(radius,detail,Math.max(lod1Radius,detail),Math.max(lod2Radius,Math.max(lod1Radius,detail)),
                 lod1Stride,lod2Stride,lod3Stride,minY,maxY,maxDetailSections,maxLoadedColumns,columnsPerTick,tickBudgetMs);
+        }
+
+        // A visible GUI slider is an explicit choice; do not silently raise it from old config.
+        Settings withSelectedDetailRadius(int requested) {
+            int detail=Math.max(MIN_FULL_RADIUS,Math.min(MAX_RADIUS,requested));
+            return new Settings(radius,detail,Math.max(lod1Radius,detail),Math.max(lod2Radius,Math.max(lod1Radius,detail)),
+                lod1Stride,lod2Stride,lod3Stride,minY,maxY,maxDetailSections,maxLoadedColumns,columnsPerTick,tickBudgetMs);
+        }
+
+        Settings withSelectedLoadedLimit(int requested) {
+            int limit=Math.max(1,Math.min(66049,requested));
+            return new Settings(radius,detailRadius,lod1Radius,lod2Radius,lod1Stride,lod2Stride,lod3Stride,
+                minY,maxY,maxDetailSections,limit,columnsPerTick,tickBudgetMs);
         }
 
         Settings withEffectiveBudget(int detailSections,int loadedColumns) {

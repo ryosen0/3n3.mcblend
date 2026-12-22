@@ -419,22 +419,35 @@ class MCBLEND_OT_region_load(bpy.types.Operator):
     bl_options={'REGISTER','UNDO'}
     next_batch: BoolProperty(default=False)
     inspect_only: BoolProperty(default=False)
+    use_preview: BoolProperty(default=False)
     def execute(self,context):
-        from .region_stream import source_manifest,index_chunks,coverage,current_sections,load_missing
+        from .region_stream import source_manifest,index_chunks,coverage,current_sections,load_missing,switch_preview,preview_index
         try:
             shot=selected_shot(context);state=context.scene.mcblend_ui
             _,data=source_manifest(shot); rows=index_chunks(data);loaded=current_sections(shot)
             if self.next_batch:
                 selected=set();q=0
+                from .region_stream import column_keys
+                proxycols={(k[0],k[2]) for k in preview_index(data)}
+                seen=set()
                 for s in sorted(set(rows)-loaded):
-                    n=rows[s]['quads']
+                    col=(s[0],s[2])
+                    if col in proxycols:
+                        if col in seen:continue
+                        seen.add(col);batch=column_keys(rows,{col})-loaded
+                    else:batch={s}
+                    n=sum(rows[k]['quads'] for k in batch)
                     if q+n>1_000_000:break
-                    selected.add(s);q+=n
+                    selected.update(batch);q+=n
                 detail=None
             else:
                 cx,cz,r=state.region_x,state.region_z,state.region_radius
                 selected={s for s in rows if max(abs(s[0]-cx),abs(s[2]-cz))<=r}
                 detail=coverage(data,cx,cz,r)
+            if self.use_preview:
+                cols={(s[0],s[2]) for s in selected};switched,protected=switch_preview(shot,cols)
+                state.region_status=f'{switched} preview columns | {protected} protected dynamic columns'
+                self.report({'INFO'},state.region_status);return {'FINISHED'}
             count=0 if self.inspect_only else load_missing(shot,selected)
             shot['wb_region_loaded_sections']=len(current_sections(shot))
             scope="surface exact" if data.get("terrain_coverage",{}).get("vertical_capture_mode")=="surface" else "exact"
@@ -504,13 +517,16 @@ class MCBLEND_PT_terrain_details(bpy.types.Panel):
             region=layout.box();region.label(text="Source-backed regions",icon="MESH_GRID")
             total=shot.get('wb_region_source_sections',0);loaded=shot.get('wb_region_loaded_sections',0)
             region.label(text=f"{loaded:,} / {total:,} sections loaded",icon="ERROR" if loaded<total else "CHECKMARK")
-            if loaded<total:
-                region.label(text="Partial preview: load needed terrain before render",icon="ERROR")
+            active_preview=shot.get('wb_region_preview_columns',0)
+            if active_preview:region.label(text=f'{active_preview} sampled preview columns visible',icon='INFO')
+            if loaded<total or active_preview:
+                region.label(text="Load exact source for final cinematic render",icon="ERROR")
             state=context.scene.mcblend_ui
             row=region.row(align=True);row.prop(state,'region_x');row.prop(state,'region_z')
             region.prop(state,'region_radius');region.operator('mcblend.region_cursor')
             op=region.operator('mcblend.region_load',text='Check Source Coverage');op.inspect_only=True
-            region.operator('mcblend.region_load',text='Load Source Region')
+            region.operator('mcblend.region_load',text='Use Exact Source Region')
+            op=region.operator('mcblend.region_load',text='Use Coarse Preview Region');op.use_preview=True
             op=region.operator('mcblend.region_load',text='Load Next 1M-Quad Batch');op.next_batch=True
             if state.region_status:region.label(text=state.region_status)
             region.label(text="Sampled-only geometry needs re-export for exact detail",icon="INFO")

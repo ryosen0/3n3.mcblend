@@ -1,3 +1,8 @@
+## RC8 (development candidate)
+- Independent exact archive and coarse preview geometry; reversible per-region source/preview selection without discarding edits.
+- Explicit total/exact radius controls, source storage budget, protected changing columns, and guarded incomplete capture detection.
+- Native Blender 5.3.1 controlled and recorded village restoration QA passed. New producer live replay capture is pending.
+
 ## RC7 (development candidate)
 - Add conservative Surface and Full/caves capture modes, with explicit vertical coverage and guarded early abort when a selected replay crosses omitted geometry.
 - Native Fabric compile and mocked planner/export controls passed. Live Flashback replay testing with the new producer is pending.

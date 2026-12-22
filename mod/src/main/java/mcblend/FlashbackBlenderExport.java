@@ -19,7 +19,10 @@ public final class FlashbackBlenderExport {
     private static final String IMGUI = "imgui.moulberry90.ImGui";
     private static final int[] radius = {16};
     private static final int[] fullRadius = {16};
+    private static final int[] maxColumns={20000};
     private static boolean surface=true;
+    private static boolean archiveFollowsRadius=true;
+    private static int previousRadius=16;
     private static int configuredFullRadius=16;
     private static long lastConfigRead;
     private static State state;
@@ -30,7 +33,7 @@ public final class FlashbackBlenderExport {
     private static final class State {
         final Object replay, settings, job;
         final Path reference;
-        final int startTick, endTick, chunks, detailChunks;
+        final int startTick, endTick, chunks, detailChunks, maxColumns;
         final boolean surface;
         Phase phase = Phase.SEEK;
         String ownedShot;
@@ -39,9 +42,9 @@ public final class FlashbackBlenderExport {
         Object settledLevel;
         long settledChunk;
         long phaseStarted = System.nanoTime();
-        State(Object replay, Object settings, Object job, Path reference, int start, int end, int chunks,int detailChunks,boolean surface) {
+        State(Object replay, Object settings, Object job, Path reference, int start, int end, int chunks,int detailChunks,boolean surface,int maxColumns) {
             this.replay=replay; this.settings=settings; this.job=job; this.reference=reference;
-            this.startTick=start;this.endTick=end;this.chunks=chunks;this.detailChunks=detailChunks;this.surface=surface;
+            this.startTick=start;this.endTick=end;this.chunks=chunks;this.detailChunks=detailChunks;this.surface=surface;this.maxColumns=maxColumns;
         }
         void phase(Phase next) { phase=next; phaseStarted=System.nanoTime(); }
         boolean expired(long seconds) { return System.nanoTime()-phaseStarted > seconds*1_000_000_000L; }
@@ -98,17 +101,25 @@ public final class FlashbackBlenderExport {
                 ui("sliderInt",new Class<?>[]{String.class,int[].class,int.class,int.class},
                     "Total terrain radius (chunks)##mcblend",radius,TerrainLodPlan.MIN_FULL_RADIUS,TerrainLodPlan.MAX_RADIUS);
                 radius[0]=Math.max(TerrainLodPlan.MIN_FULL_RADIUS,Math.min(TerrainLodPlan.MAX_RADIUS,radius[0]));
+                if(archiveFollowsRadius&&radius[0]!=previousRadius)fullRadius[0]=radius[0];
+                previousRadius=radius[0];
                 fullRadius[0]=Math.max(TerrainLodPlan.MIN_FULL_RADIUS,Math.min(radius[0],fullRadius[0]));
+                int oldArchive=fullRadius[0];
                 ui("sliderInt",new Class<?>[]{String.class,int[].class,int.class,int.class},
-                    "Full geometry radius (chunks)##mcblend",fullRadius,TerrainLodPlan.MIN_FULL_RADIUS,radius[0]);
+                    "Exact source archive radius (chunks)##mcblend",fullRadius,TerrainLodPlan.MIN_FULL_RADIUS,radius[0]);
                 fullRadius[0]=Math.max(TerrainLodPlan.MIN_FULL_RADIUS,Math.min(radius[0],fullRadius[0]));
+                if(oldArchive!=fullRadius[0])archiveFollowsRadius=fullRadius[0]==radius[0];
                 long now=System.nanoTime();
                 if(now-lastConfigRead>1_000_000_000L){lastConfigRead=now;
                     try{configuredFullRadius=McblendConfig.lodSettings().detailRadius();}catch(java.io.IOException|IllegalArgumentException ignored){}
                 }
-                int effective=Math.min(radius[0],Math.max(configuredFullRadius,fullRadius[0]));
+                ui("sliderInt",new Class<?>[]{String.class,int[].class,int.class,int.class},
+                    "Maximum loaded columns (wide coverage budget)##mcblend",maxColumns,1089,66049);
+                maxColumns[0]=Math.max(1089,Math.min(66049,maxColumns[0]));
+                int effective=fullRadius[0];
                 if(uiButton(surface?"Vertical capture: Surface (switch to Full/caves)##mcblend":"Vertical capture: Full/caves (switch to Surface)##mcblend"))surface=!surface;
-                uiText("Exact models: first "+effective+" chunks "+(surface?"from conservative surface envelope to world top; underground trips or changes require Full/caves.":"at all heights.")+" LOD only beyond it. Only loaded replay columns can be exported.");
+                uiText("Exact models: first "+effective+" chunks "+(surface?"from conservative surface envelope to world top; underground trips or changes require Full/caves.":"at all heights.")+" Coarse preview beyond 16 can be switched to archived exact geometry in Blender. Beyond archive radius only sampled geometry; changed blocks there require a larger archive. Loaded columns only.");
+                uiText("Exact archive columns are guaranteed when loaded; budget limits extra sampled columns. 4 GiB geometry budget; oversized exact requests fail clearly.");
                 uiText("Uses selected Flashback range, resolution, FPS and video settings; a reference render is kept.");
                 if(uiButton("Export to Blender##mcblend") && !busy) request(Minecraft.getInstance());
             } finally { ui("endDisabled"); }
@@ -185,7 +196,7 @@ public final class FlashbackBlenderExport {
                 throw new IllegalStateException("Choose a non-empty replay range and 1-240 FPS.");
             Object job=Class.forName(ROOT+"exporting.ExportJob").getConstructor(settings.getClass()).newInstance(settings);
             Files.createDirectories(png?reference:reference.getParent());
-            State s=new State(replay,settings,job,reference,start,end,radius[0],fullRadius[0],surface);
+            State s=new State(replay,settings,job,reference,start,end,radius[0],fullRadius[0],surface,maxColumns[0]);
             FlashbackHook.setReplayPaused(replay,true);
             FlashbackHook.seekReplay(replay,start);
             state=s;
@@ -266,7 +277,7 @@ public final class FlashbackBlenderExport {
                     if(!settled(s,mc)||chunk==null){s.stableTicks=0;s.settledLevel=null;return;}
                     if(s.settledLevel!=mc.level||s.settledChunk!=chunk){s.stableTicks=0;s.settledLevel=mc.level;s.settledChunk=chunk;}
                     if(++s.stableTicks<35)return;
-                    String error=ShotExport.startChunks(mc,s.chunks,s.detailChunks,s.surface);
+                    String error=ShotExport.startChunks(mc,s.chunks,s.detailChunks,s.surface,s.maxColumns);
                     if(error!=null){cancel(mc,error);return;}
                     s.ownedShot=ShotExport.activeId();
                     if(s.ownedShot==null){cancel(mc,"Terrain snapshot did not start.");return;}
@@ -288,7 +299,7 @@ public final class FlashbackBlenderExport {
                 }
                 case RUNNING -> {
                     if(FlashbackHook.isRunning(s.job))return;
-                    if(s.surfaceFailure!=null){cancel(mc,"Surface export stopped: "+s.surfaceFailure);return;}
+                    if(s.surfaceFailure!=null){cancel(mc,"Terrain export stopped: "+s.surfaceFailure);return;}
                     // The run hook records start. Native cancellation/error may return or throw; finishShot
                     // rejects incomplete frame counts and exact owner/metadata mismatches.
                     if(!s.ownedShot.equals(ShotExport.activeId())){cancel(mc,"Capture session was interrupted.");return;}
@@ -320,13 +331,13 @@ public final class FlashbackBlenderExport {
 
     /** Exact 0.39.10 finishFrameNormal returns true for native graceful early exit;
      * the loop drains queued frames and finalizes VideoWriter. Do not stop unrelated jobs. */
-    public static boolean abortOwnedSurfaceFrame(Object job){
+    public static boolean abortOwnedTerrainFrame(Object job){
         State s=state;
-        if(s==null||s.phase!=Phase.RUNNING||s.job!=job||!s.surface)return false;
-        String warning=WorldBridgeExport.surfaceValidationIssue();
+        if(s==null||s.phase!=Phase.RUNNING||s.job!=job)return false;
+        String warning=WorldBridgeExport.archiveValidationIssue();
         if(warning==null)return false;
         s.surfaceFailure=warning;
-        System.out.println("[MCBlend] Stopping owned surface render: "+warning);
+        System.out.println("[MCBlend] Stopping owned terrain render: "+warning);
         return true;
     }
 

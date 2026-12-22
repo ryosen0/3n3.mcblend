@@ -161,12 +161,15 @@ def import_manifest(manifest_path, scale=1.0, offset=(0.0, 0.0, 0.0), mode="CHUN
     source = manifest.get("source", "")
     version = int(manifest.get("version", 1))
     chunks = manifest.get("chunks", [])
-    from .region_stream import key, manifest_digest
+    from .region_stream import key, manifest_digest,preview_index,add_proxy_object,preview_group,_update_proxy_count
     collection["wb_region_manifest_sha256"]=manifest_digest(manifest_path)
     collection["wb_region_source_sections"]=len(chunks)
     collection["wb_mesh_mode"]=mode
     for i, material in enumerate(materials): collection[f"wb_region_material_{i}"]=material
+    proxy_rows=[]
     if included_sections is not None:
+        included_cols={(k[0],k[2]) for k in included_sections}
+        proxy_rows=[row for k,row in preview_index(manifest).items() if (k[0],k[2]) not in included_cols]
         chunks=[c for c in chunks if key(c) in included_sections]
     collection["wb_region_loaded_sections"]=len(chunks)
     water_sprites = np.asarray([i for i,n in enumerate(manifest.get("sprites", []))
@@ -260,6 +263,12 @@ def import_manifest(manifest_path, scale=1.0, offset=(0.0, 0.0, 0.0), mode="CHUN
             objects.append(obj)
             total_quads+=ch['quads']
 
+    if proxy_rows:
+        target=preview_group(collection)
+        for row in proxy_rows:
+            obj=add_proxy_object(manifest_path,manifest,row,scale,offset,materials,target)
+            objects.append(obj)
+        _update_proxy_count(collection)
     elapsed = time.perf_counter() - t0
     print(f"WorldBridge: imported {len(objects)} objects, {total_quads} quads, mode={mode}, "
           f"scale={scale}, {elapsed:.2f}s from {manifest_path}")

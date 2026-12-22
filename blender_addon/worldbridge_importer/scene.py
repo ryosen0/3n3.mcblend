@@ -132,7 +132,7 @@ def import_scene(manifest_path, camera_path=None, include_camera=True, pack_atla
         if len(origin)!=3 or not all(math.isfinite(v) for v in origin):raise ValueError('Invalid inherited shot origin')
         origin_mode='inherited';origin_reason='Same origin as parent shot'
     offset=_offset(origin,scale)
-    included=None
+    included=None;protected=set()
     if stream_radius>=0:
         if mode!='CHUNKS':raise ValueError('Streaming preview requires chunk meshes')
         from .region_stream import initial_sections, protected_sections
@@ -147,6 +147,9 @@ def import_scene(manifest_path, camera_path=None, include_camera=True, pack_atla
         from .pack_swap import cache_atlas_metadata
         cache_atlas_metadata(collection, data, atlas_path)
         collection["wb_region_streaming"] = included is not None
+        if protected:
+            from .region_stream import remember_protected
+            remember_protected(collection,protected)
         collection["wb_mc_origin"] = origin
         collection["wb_origin_mode"]=origin_mode
         collection["wb_origin_reason"]=origin_reason
