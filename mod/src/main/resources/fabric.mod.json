@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "mcblend",
+  "version": "${version}",
+  "name": "mcblend (WorldBridge)",
+  "description": "Export Minecraft terrain and Flashback camera for Blender.",
+  "authors": ["3n3"],
+  "environment": "client",
+  "entrypoints": {
+    "client": ["mcblend.McblendClient"]
+  },
+  "mixins": ["mcblend.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.15.10",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "required": true,
+  "package": "mcblend.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "GameRendererMixin",
+    "LevelRendererMixin",
+    "ClientLevelMixin",
+    "EntityDispatcherMixin",
+    "LivingModelMixin",
+    "BlockEntityRenderMixin",
+    "ModelPartAccess",
+    "RenderTypeAccess",
+    "RenderSetupAccess",
+    "TextureBindingAccess",
+    "FlashbackExportMixin",
+    "AvatarRendererMixin",
+    "TextureManagerAccess",
+    "ParticleSpriteAccess",
+    "ParticleSpriteContentsAccess",
+    "QuadParticleStateMixin",
+    "QuadParticleGroupMixin",
+    "ParticleEngineCoverageMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
