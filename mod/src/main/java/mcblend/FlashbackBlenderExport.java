@@ -19,6 +19,7 @@ public final class FlashbackBlenderExport {
     private static final String IMGUI = "imgui.moulberry90.ImGui";
     private static final int[] radius = {16};
     private static final int[] fullRadius = {16};
+    private static boolean surface=true;
     private static int configuredFullRadius=16;
     private static long lastConfigRead;
     private static State state;
@@ -30,15 +31,17 @@ public final class FlashbackBlenderExport {
         final Object replay, settings, job;
         final Path reference;
         final int startTick, endTick, chunks, detailChunks;
+        final boolean surface;
         Phase phase = Phase.SEEK;
         String ownedShot;
+        String surfaceFailure;
         int stableTicks;
         Object settledLevel;
         long settledChunk;
         long phaseStarted = System.nanoTime();
-        State(Object replay, Object settings, Object job, Path reference, int start, int end, int chunks,int detailChunks) {
+        State(Object replay, Object settings, Object job, Path reference, int start, int end, int chunks,int detailChunks,boolean surface) {
             this.replay=replay; this.settings=settings; this.job=job; this.reference=reference;
-            this.startTick=start;this.endTick=end;this.chunks=chunks;this.detailChunks=detailChunks;
+            this.startTick=start;this.endTick=end;this.chunks=chunks;this.detailChunks=detailChunks;this.surface=surface;
         }
         void phase(Phase next) { phase=next; phaseStarted=System.nanoTime(); }
         boolean expired(long seconds) { return System.nanoTime()-phaseStarted > seconds*1_000_000_000L; }
@@ -104,7 +107,8 @@ public final class FlashbackBlenderExport {
                     try{configuredFullRadius=McblendConfig.lodSettings().detailRadius();}catch(java.io.IOException|IllegalArgumentException ignored){}
                 }
                 int effective=Math.min(radius[0],Math.max(configuredFullRadius,fullRadius[0]));
-                uiText("Full geometry: first "+effective+" chunks at all heights. LOD only beyond it. Only loaded replay columns can be exported.");
+                if(uiButton(surface?"Vertical capture: Surface (switch to Full/caves)##mcblend":"Vertical capture: Full/caves (switch to Surface)##mcblend"))surface=!surface;
+                uiText("Exact models: first "+effective+" chunks "+(surface?"from conservative surface envelope to world top; underground trips or changes require Full/caves.":"at all heights.")+" LOD only beyond it. Only loaded replay columns can be exported.");
                 uiText("Uses selected Flashback range, resolution, FPS and video settings; a reference render is kept.");
                 if(uiButton("Export to Blender##mcblend") && !busy) request(Minecraft.getInstance());
             } finally { ui("endDisabled"); }
@@ -181,7 +185,7 @@ public final class FlashbackBlenderExport {
                 throw new IllegalStateException("Choose a non-empty replay range and 1-240 FPS.");
             Object job=Class.forName(ROOT+"exporting.ExportJob").getConstructor(settings.getClass()).newInstance(settings);
             Files.createDirectories(png?reference:reference.getParent());
-            State s=new State(replay,settings,job,reference,start,end,radius[0],fullRadius[0]);
+            State s=new State(replay,settings,job,reference,start,end,radius[0],fullRadius[0],surface);
             FlashbackHook.setReplayPaused(replay,true);
             FlashbackHook.seekReplay(replay,start);
             state=s;
@@ -262,7 +266,7 @@ public final class FlashbackBlenderExport {
                     if(!settled(s,mc)||chunk==null){s.stableTicks=0;s.settledLevel=null;return;}
                     if(s.settledLevel!=mc.level||s.settledChunk!=chunk){s.stableTicks=0;s.settledLevel=mc.level;s.settledChunk=chunk;}
                     if(++s.stableTicks<35)return;
-                    String error=ShotExport.startChunks(mc,s.chunks,s.detailChunks);
+                    String error=ShotExport.startChunks(mc,s.chunks,s.detailChunks,s.surface);
                     if(error!=null){cancel(mc,error);return;}
                     s.ownedShot=ShotExport.activeId();
                     if(s.ownedShot==null){cancel(mc,"Terrain snapshot did not start.");return;}
@@ -284,6 +288,7 @@ public final class FlashbackBlenderExport {
                 }
                 case RUNNING -> {
                     if(FlashbackHook.isRunning(s.job))return;
+                    if(s.surfaceFailure!=null){cancel(mc,"Surface export stopped: "+s.surfaceFailure);return;}
                     // The run hook records start. Native cancellation/error may return or throw; finishShot
                     // rejects incomplete frame counts and exact owner/metadata mismatches.
                     if(!s.ownedShot.equals(ShotExport.activeId())){cancel(mc,"Capture session was interrupted.");return;}
@@ -311,6 +316,18 @@ public final class FlashbackBlenderExport {
             return;
         }
         s.phase(Phase.RUNNING);
+    }
+
+    /** Exact 0.39.10 finishFrameNormal returns true for native graceful early exit;
+     * the loop drains queued frames and finalizes VideoWriter. Do not stop unrelated jobs. */
+    public static boolean abortOwnedSurfaceFrame(Object job){
+        State s=state;
+        if(s==null||s.phase!=Phase.RUNNING||s.job!=job||!s.surface)return false;
+        String warning=WorldBridgeExport.surfaceValidationIssue();
+        if(warning==null)return false;
+        s.surfaceFailure=warning;
+        System.out.println("[MCBlend] Stopping owned surface render: "+warning);
+        return true;
     }
 
     private static void cancel(Minecraft mc,String why){

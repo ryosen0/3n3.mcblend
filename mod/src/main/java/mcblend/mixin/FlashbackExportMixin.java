@@ -15,9 +15,10 @@ public abstract class FlashbackExportMixin {
     private void mcblend$nativeJobStarting(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
         mcblend.FlashbackBlenderExport.onNativeJobStarting(this);
     }
-    @Inject(method = "finishFrameNormal", at = @At("HEAD"), require = 0, remap = false)
+    @Inject(method = "finishFrameNormal", at = @At("HEAD"), cancellable = true, require = 0, remap = false)
     private void worldbridge$commitOutputFrame(CallbackInfoReturnable<Boolean> ci) {
         CameraCapture.onFlashbackFrameCommitted(this);
+        if(mcblend.FlashbackBlenderExport.abortOwnedSurfaceFrame(this))ci.setReturnValue(true);
     }
 }
 

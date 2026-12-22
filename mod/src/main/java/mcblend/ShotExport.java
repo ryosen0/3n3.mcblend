@@ -28,7 +28,7 @@ final class ShotExport {
     static boolean ready(String id) { return session != null && id != null && id.equals(session.id) && session.armed; }
 
     static String start(Minecraft mc, BlockPos a, BlockPos b) {
-        return startInternal(mc,a,b,null,0);
+        return startInternal(mc,a,b,null,0,false);
     }
 
     static String startChunks(Minecraft mc, Integer requested) {
@@ -36,16 +36,20 @@ final class ShotExport {
     }
 
     static String startChunks(Minecraft mc, Integer requested, Integer detail) {
+        return startChunks(mc,requested,detail,false);
+    }
+
+    static String startChunks(Minecraft mc,Integer requested,Integer detail,boolean surface) {
         try {
             var settings=McblendConfig.lodSettings();
             if(detail!=null)settings=settings.withDetailRadius(detail);
-            return startInternal(mc,null,null,settings,requested==null?settings.radius():requested);
+            return startInternal(mc,null,null,settings,requested==null?settings.radius():requested,surface);
         } catch (IOException | IllegalArgumentException e) {
             return e.getMessage();
         }
     }
 
-    private static String startInternal(Minecraft mc, BlockPos a, BlockPos b, TerrainLodPlan.Settings lod, int radius) {
+    private static String startInternal(Minecraft mc, BlockPos a, BlockPos b, TerrainLodPlan.Settings lod, int radius,boolean surface) {
         if (session != null) {
             return "A shot is already active. Use /worldbridge shot status, finish or cancel.";
         }
@@ -74,7 +78,7 @@ final class ShotExport {
             error=WorldBridgeExport.startShot(mc,a,b,id,replay,tick);
         } else {
             BlockPos camera=BlockPos.containing(mc.gameRenderer.getMainCamera().position());
-            error=WorldBridgeExport.startShotWide(mc,id,replay,tick,camera,radius,lod);
+            error=WorldBridgeExport.startShotWide(mc,id,replay,tick,camera,radius,lod,surface);
         }
         if (error == null) {
             session = new Session(mc.level, replay, tick, id, WorldBridgeExport.currentOutput());

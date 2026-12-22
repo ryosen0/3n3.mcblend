@@ -30,6 +30,18 @@ jobs:
           workspace="$(mktemp -d)"
           javac --release 21 -d "$workspace" mod/src/main/java/mcblend/TerrainLodPlan.java tests/java/mcblend/PlannerQA.java
           java -cp "$workspace" mcblend.PlannerQA
+      - name: Surface envelope regression
+        run: |
+          workspace="$(mktemp -d)"
+          javac --release 21 -d "$workspace" mod/src/main/java/mcblend/SurfaceEnvelope.java qa/rc7-surface/SurfaceEnvelopeTest.java
+          java -cp "$workspace" mcblend.SurfaceEnvelopeTest
+      - name: Mocked Flashback export state-machine regression
+        run: |
+          classes="$(mktemp -d)"
+          workspace="$(mktemp -d)"
+          mapfile -d '' mocks < <(find qa/rc7-surface/mocks -name '*.java' -print0)
+          javac --release 21 -d "$classes" "${mocks[@]}" mod/src/main/java/mcblend/FlashbackBlenderExport.java mod/src/main/java/mcblend/TerrainLodPlan.java
+          java -Dqa.root="$workspace" -cp "$classes" mcblend.OneButtonMockQA
       - name: Compile and build Fabric exporter with versioned wrapper
         working-directory: mod
         run: bash ./gradlew --no-daemon build

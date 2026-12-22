@@ -1,0 +1,1 @@
+package mcblend; public class CameraCapture{static boolean manual;public static boolean isActive(){return manual;} }

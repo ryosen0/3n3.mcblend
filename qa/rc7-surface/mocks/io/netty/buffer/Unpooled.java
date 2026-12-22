@@ -1,0 +1,1 @@
+package io.netty.buffer;public class Unpooled{public static Object buffer(int n){return new Object();}}

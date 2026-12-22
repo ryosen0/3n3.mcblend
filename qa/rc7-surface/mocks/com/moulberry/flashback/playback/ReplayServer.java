@@ -1,0 +1,3 @@
+package com.moulberry.flashback.playback;
+public class ReplayServer{private int currentTick=210;private int target=210;private int pending=-1; public boolean replayPaused=false;
+public void goToReplayTick(int tick){pending=tick;target=tick;} public int jumpToTick(){return pending;} public int getReplayTick(){return target;} public int getTotalReplayTicks(){return 372;} public void settle(){currentTick=target;pending=-1;} public void advanceTargetWithoutApplying(){pending=-1;} }

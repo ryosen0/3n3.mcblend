@@ -85,6 +85,7 @@ final class EntityCapture {
                 }
                 Vec3 pos = entity.getPosition(dt);
                 if(!WorldBridgeExport.containsEntityInShot(pos.x,pos.y,pos.z))continue;
+                if(entity instanceof net.minecraft.world.entity.player.Player)WorldBridgeExport.verifySurfacePosition(pos.x,pos.y,pos.z,"Recorded player");
                 float yaw = Mth.rotLerp(dt, entity.yRotO, entity.getYRot());
                 float pitch = Mth.rotLerp(dt, entity.xRotO, entity.getXRot());
                 float bodyYaw = yaw, headYaw = yaw, phase = 0, speed = 0, attack = 0;

@@ -1,4 +1,4 @@
-# Getting started with 3n3.mcblend RC6 development candidate
+# Getting started with 3n3.mcblend RC7 development candidate
 
 ## Installation
 
@@ -7,8 +7,8 @@ The tested combination is Minecraft Java 1.21.11, Fabric Loader 0.20.1, Fabric A
 Use the candidate bundle from a successful GitHub Actions build. Extract the entire archive, close Minecraft and Blender, and launch INSTALL-MCBLEND.cmd. Select the mods directory of your desired Minecraft profile and Blender executable. The installer checks the prerequisites and backs up existing MCBlend components before installation. It does not install Minecraft or Flashback.
 
 Alternatively:
-- Place mcblend-0.8.4.jar into the chosen profile's mods folder.
-- In Blender, Edit → Preferences → Add-ons → Install from Disk, select worldbridge_importer-1.10.0.zip, and enable the add-on.
+- Place mcblend-0.8.5.jar into the chosen profile's mods folder.
+- In Blender, Edit → Preferences → Add-ons → Install from Disk, select worldbridge_importer-1.10.1.zip, and enable the add-on.
 
 ## Capture a shot
 

@@ -1,0 +1,1 @@
+package org.spongepowered.asm.mixin.injection;public @interface Inject{String method();At at();int require();boolean remap() default true;}

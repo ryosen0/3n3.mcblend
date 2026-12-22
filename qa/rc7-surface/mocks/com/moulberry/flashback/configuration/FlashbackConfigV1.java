@@ -1,0 +1,2 @@
+package com.moulberry.flashback.configuration;
+public class FlashbackConfigV1{ public Internal internalExport=new Internal(); public static class Internal{public String defaultExportPath="original";public boolean useMaximumBitrate=false;public Container container=Container.MP4;} public enum Container{MP4,PNG_SEQUENCE;public String extension(){return this==MP4?"mp4":"png";}} }

@@ -1,0 +1,1 @@
+package com.google.gson;public class JsonElement{final Object o;JsonElement(Object o){this.o=o;}public JsonObject getAsJsonObject(){return (JsonObject)o;}public String getAsString(){return (String)o;}public boolean getAsBoolean(){return Boolean.parseBoolean(getAsString());}public int getAsInt(){return Integer.parseInt(getAsString());}}

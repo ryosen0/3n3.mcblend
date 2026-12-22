@@ -1,0 +1,1 @@
+package com.google.gson;public class JsonParser{public static JsonElement parseReader(java.io.Reader r)throws java.io.IOException {StringBuilder b=new StringBuilder();int ch;while((ch=r.read())!=-1)b.append((char)ch);return new JsonElement(new JsonObject(b.toString().split("\\|")));}}

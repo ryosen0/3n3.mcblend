@@ -1,0 +1,1 @@
+package mcblend;public class WorldBridgeExport{static String warning;static String surfaceValidationIssue(){return warning;}public static boolean isBusy(){return false;}}

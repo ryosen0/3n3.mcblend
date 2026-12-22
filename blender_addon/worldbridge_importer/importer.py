@@ -182,9 +182,10 @@ def import_manifest(manifest_path, scale=1.0, offset=(0.0, 0.0, 0.0), mode="CHUN
     terrain_groups = {}
     if isinstance(coverage, dict) and coverage.get("mode") == "loaded_chunk_lod":
         for key in ("radius_chunks", "requested_columns", "loaded_columns", "captured_columns",
-                    "unloaded_columns", "budget_omitted_columns", "lost_columns", "y_min", "y_max"):
+                    "unloaded_columns", "budget_omitted_columns", "lost_columns", "y_min", "y_max", "surface_omitted_sections"):
             if type(coverage.get(key)) is int:
                 collection[f"wb_coverage_{key}"] = coverage[key]
+        collection["wb_vertical_capture_mode"]=coverage.get("vertical_capture_mode","full" if coverage.get("full_height_geometry") else "legacy")
         if group_lods:
             # Trust explicit emitted tier metadata, not world distance or player position.
             for ch in chunks:

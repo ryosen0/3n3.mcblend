@@ -1,0 +1,1 @@
+package imgui.moulberry90.type;public class ImString{}

@@ -1,3 +1,7 @@
+## RC7 (development candidate)
+- Add conservative Surface and Full/caves capture modes, with explicit vertical coverage and guarded early abort when a selected replay crosses omitted geometry.
+- Native Fabric compile and mocked planner/export controls passed. Live Flashback replay testing with the new producer is pending.
+
 ## RC6 (development candidate)
 - Add source-backed region streaming without lossy geometry replacement, preserving resource packs and dynamic sections.
 - Anchor the Blender origin to recorded first-frame player feet, with explicit fallback and shared camera/take transforms.

@@ -437,7 +437,8 @@ class MCBLEND_OT_region_load(bpy.types.Operator):
                 detail=coverage(data,cx,cz,r)
             count=0 if self.inspect_only else load_missing(shot,selected)
             shot['wb_region_loaded_sections']=len(current_sections(shot))
-            state.region_status=(f'{detail[0]} exact | {detail[1]} sampled | {detail[2]} unavailable' if detail else 'Source coverage unknown' if not self.next_batch else '')
+            scope="surface exact" if data.get("terrain_coverage",{}).get("vertical_capture_mode")=="surface" else "exact"
+            state.region_status=(f'{detail[0]} {scope} | {detail[1]} sampled | {detail[2]} unavailable' if detail else 'Source coverage unknown' if not self.next_batch else '')
             if not self.inspect_only:
                 state.region_status+=f' | {count} sections loaded'
             self.report({'INFO'},state.region_status)
@@ -477,6 +478,11 @@ class MCBLEND_PT_terrain_details(bpy.types.Panel):
             ground = layout.box()
             radius = shot.get("wb_coverage_radius_chunks", 0)
             ground.label(text=f"Terrain | radius {radius} chunks", icon="MESH_GRID")
+            if shot.get('wb_vertical_capture_mode')=='surface':
+                ground.label(text="Surface-only exact model geometry",icon="INFO")
+                omitted_y=shot.get('wb_coverage_surface_omitted_sections',0)
+                ground.label(text=f"{omitted_y:,} underground sections not archived",icon="INFO")
+                ground.label(text="Cave shots require Full/caves re-export",icon="ERROR")
             wanted = shot["wb_coverage_requested_columns"]
             loaded = shot.get("wb_coverage_loaded_columns", 0)
             captured = shot.get("wb_coverage_captured_columns", 0)

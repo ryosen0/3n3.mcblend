@@ -1,0 +1,1 @@
+package mcblend;public class McblendConfig{static TerrainLodPlan.Settings lodSettings() throws java.io.IOException{return TerrainLodPlan.Settings.read(new java.util.Properties());}}

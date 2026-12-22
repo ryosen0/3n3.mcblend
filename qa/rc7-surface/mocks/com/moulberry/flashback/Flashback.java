@@ -1,0 +1,3 @@
+package com.moulberry.flashback;
+import com.moulberry.flashback.playback.ReplayServer;import com.moulberry.flashback.exporting.ExportJob;import com.moulberry.flashback.configuration.FlashbackConfigV1;
+public class Flashback{ public static ReplayServer replay=new ReplayServer();public static ExportJob EXPORT_JOB;private static final FlashbackConfigV1 cfg = new FlashbackConfigV1();public static FlashbackConfigV1 getConfig(){return cfg;} }

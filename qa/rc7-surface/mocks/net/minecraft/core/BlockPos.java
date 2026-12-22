@@ -1,0 +1,1 @@
+package net.minecraft.core; public record BlockPos(int x,int z){public static BlockPos containing(net.minecraft.world.phys.Vec3 p){return new BlockPos((int)Math.floor(p.x),(int)Math.floor(p.z));}public int getX(){return x;}public int getZ(){return z;}}

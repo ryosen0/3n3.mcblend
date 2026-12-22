@@ -1,0 +1,1 @@
+package net.minecraft.world.level.levelgen;public class Heightmap{public enum Types{MOTION_BLOCKING} final long n;public Heightmap(long n){this.n=n;}public long[] getRawData(){return new long[]{n};}}

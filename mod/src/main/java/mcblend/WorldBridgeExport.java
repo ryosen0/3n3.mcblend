@@ -131,25 +131,30 @@ public final class WorldBridgeExport {
 
     /** Starts an export; returns null on success or a user-facing error message. */
     public static String start(Minecraft mc, BlockPos a, BlockPos b) {
-        return startInternal(mc, a, b, null, null, null, null);
+        return startInternal(mc, a, b, null, null, null, null,false);
     }
 
     static String startShot(Minecraft mc, BlockPos a, BlockPos b, String shotId, Object replay, int tick) {
-        return startInternal(mc, a, b, shotId, replay, tick, null);
+        return startInternal(mc, a, b, shotId, replay, tick, null,false);
     }
 
     static String startShotWide(Minecraft mc, String shotId, Object replay, int tick, BlockPos camera,
                                 int radius, TerrainLodPlan.Settings settings) {
+        return startShotWide(mc,shotId,replay,tick,camera,radius,settings,false);
+    }
+
+    static String startShotWide(Minecraft mc,String shotId,Object replay,int tick,BlockPos camera,
+                                int radius,TerrainLodPlan.Settings settings,boolean surface) {
         TerrainLodPlan.Plan plan = TerrainLodPlan.create(camera.getX() >> 4, camera.getZ() >> 4,
             radius, mc.level.getMinY(), mc.level.getMaxY(), settings,
             (x,z) -> mc.level.getChunkSource().getChunkNow(x,z)!=null);
-        BlockPos a = new BlockPos((plan.cx()-radius)<<4,plan.minY(),(plan.cz()-radius)<<4);
-        BlockPos b = new BlockPos(((plan.cx()+radius)<<4)+15,plan.maxY(),((plan.cz()+radius)<<4)+15);
-        return startInternal(mc,a,b,shotId,replay,tick,plan);
+        BlockPos a = new BlockPos((plan.cx()-plan.radius())<<4,plan.minY(),(plan.cz()-plan.radius())<<4);
+        BlockPos b = new BlockPos(((plan.cx()+plan.radius())<<4)+15,plan.maxY(),((plan.cz()+plan.radius())<<4)+15);
+        return startInternal(mc,a,b,shotId,replay,tick,plan,surface);
     }
 
     private static String startInternal(Minecraft mc, BlockPos a, BlockPos b, String shotId, Object replay, Integer tick,
-                                        TerrainLodPlan.Plan wide) {
+                                        TerrainLodPlan.Plan wide,boolean surface) {
         if (job != null) {
             return "export already in progress";
         }
@@ -193,7 +198,21 @@ public final class WorldBridgeExport {
             Files.createDirectories(root);
             String stamp = TIMESTAMP.format(LocalDateTime.now());
             Path outDir = reserveExport(root, shotId == null ? stamp : "shot_" + stamp);
-            Job newJob = new Job(mc, mc.level, min, max, outDir, config, shotId, replay, tick, wide);
+            Job newJob = new Job(mc, mc.level, min, max, outDir, config, shotId, replay, tick, wide,surface);
+            if(newJob.surfaceMode){
+                var camera=mc.gameRenderer.getMainCamera().position();
+                String problem=newJob.initialSurfaceProblem(camera.x,camera.y,camera.z,"Camera");
+                if(problem==null)for(var actor:mc.level.entitiesForRendering()){
+                    if(actor==mc.player||actor.isSpectator()||actor.isRemoved()||!(actor instanceof net.minecraft.world.entity.player.Player))continue;
+                    var pos=actor.getPosition(1.0F);
+                    problem=newJob.initialSurfaceProblem(pos.x,pos.y,pos.z,"Recorded player");
+                    if(problem!=null)break;
+                }
+                if(problem!=null){Files.deleteIfExists(outDir);return problem;}
+                // The envelope was sampled before the first paused fingerprint pass. Drop that
+                // cache so the actual capture samples only the verified baseline.
+                newJob.surfaceProfiles.clear();newJob.surfaceFloors.clear();
+            }
             newJob.begin();
             job = newJob;
             System.out.println("[worldbridge] export v1 started region=" + min.toShortString() + ".." + max.toShortString()
@@ -273,6 +292,19 @@ public final class WorldBridgeExport {
         b.note(pos);
         for (Direction dir:Direction.values()) b.note(pos.relative(dir));
     }
+    static String surfaceValidationIssue(){
+        BlockMotion b=blockMotion;
+        return b!=null&&b.source.surfaceMode?b.warning:null;
+    }
+
+    static void verifySurfacePosition(double x,double y,double z,String actor) {
+        BlockMotion b=blockMotion;
+        if(b==null||b.warning!=null||!b.source.surfaceMode)return;
+        if(!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z))return;
+        if(b.source.surfaceOmitted(((int)Math.floor(x))>>4,((int)Math.floor(y))>>4,((int)Math.floor(z))>>4))
+            b.warning=actor+" entered uncaptured underground terrain. Re-export in Full/caves mode.";
+    }
+
     static boolean containsEntityInShot(double x,double y,double z){
         Job j=retainedShot;
         if(j==null||!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z))return false;
@@ -306,7 +338,11 @@ public final class WorldBridgeExport {
     }
 
     static void sampleBlockMotion(Minecraft mc,int frame) {
-        if (blockMotion != null) blockMotion.sample(mc,frame);
+        if (blockMotion != null) {
+            var p=mc.gameRenderer.getMainCamera().position();
+            verifySurfacePosition(p.x,p.y,p.z,"Camera");
+            blockMotion.sample(mc,frame);
+        }
     }
     static String publishBlockMotion(Path camera,int frames,double fps) {
         BlockMotion b=blockMotion;
@@ -348,7 +384,7 @@ public final class WorldBridgeExport {
             for(int[] missing:source.skippedSections)skipped.add(new Section(missing[0],missing[1],missing[2]));
             for (int i=0;i<source.sectionCoords.length;i+=3){
                 Section section=new Section(source.sectionCoords[i],source.sectionCoords[i+1],source.sectionCoords[i+2]);
-                if(skipped.contains(section)||source.lostColumns.contains(TerrainLodPlan.key(section.x(),section.z())))continue;
+                if(source.surfaceOmitted(section.x(),section.y(),section.z())||skipped.contains(section)||source.lostColumns.contains(TerrainLodPlan.key(section.x(),section.z())))continue;
                 allowed.add(section);
                 columns.add(new Column(section.x(),section.z()));
             }
@@ -369,6 +405,9 @@ public final class WorldBridgeExport {
                 pos.getY()<source.min.getY()||pos.getY()>source.max.getY()||
                 pos.getZ()<source.min.getZ()||pos.getZ()>source.max.getZ())return;
             Section s=new Section(pos.getX()>>4,pos.getY()>>4,pos.getZ()>>4);
+            if (source.surfaceOmitted(s.x(),s.y(),s.z())) {
+                warning="Replay changed geometry outside the surface envelope. Re-export in Full/caves mode.";return;
+            }
             if (allowed.contains(s))dirty.add(s);
             // The coarse surface and its edge faces depend on neighbouring columns.
             noteLod(s.x(),s.z());noteLod(s.x()-1,s.z());noteLod(s.x()+1,s.z());
@@ -410,6 +449,9 @@ public final class WorldBridgeExport {
                         byte[] current=TerrainFingerprint.column(source.level,key);
                         if(!TerrainFingerprint.same(source.baselineFingerprints.get(key),current))
                             TerrainFingerprint.markAffected(changed,key);
+                    }
+                    if(source.surfaceMode&&!changed.isEmpty()){
+                        warning="Surface baseline changed at frame zero; retry exact start or choose Full/caves mode.";return;
                     }
                     for(Section s:allowed)if(changed.contains(TerrainLodPlan.key(s.x(),s.z())))dirty.add(s);
                     for(var col:source.wide.lod()){
@@ -502,7 +544,8 @@ public final class WorldBridgeExport {
             meta.addProperty("initial_snapshot_complete",initialSectionsValidated&&initialLodValidated);
             meta.addProperty("initial_state_policy",source.wide==null?"bounded_geometry_frame_zero":"paused_column_fingerprints_and_bounded_geometry_frame_zero");
             meta.addProperty("sections_tracked",allowed.size());
-            meta.addProperty("coverage",source.wide==null?"compact_model_and_fluid":"detailed_and_sampled_LOD_surface");
+            meta.addProperty("coverage",source.wide==null?"compact_model_and_fluid":source.surfaceMode?"surface_envelope_and_sampled_LOD":"detailed_and_sampled_LOD_surface");
+            meta.addProperty("vertical_capture_mode",source.surfaceMode?"surface":"full");
             meta.addProperty("lod_variants",lodVariants);meta.addProperty("lod_columns_updated",lodColumnsUpdated);
             meta.addProperty("truncated",warning!=null||lastFrame+1!=frames);
             if(warning!=null)meta.addProperty("warning",warning);
@@ -565,6 +608,10 @@ public final class WorldBridgeExport {
         final int totalSections;
         final int[] sectionCoords;
         final TerrainLodPlan.Plan wide;
+        final boolean surfaceMode;
+        final Map<Long,SurfaceEnvelope.Profile> surfaceProfiles=new HashMap<>();
+        final Map<Long,Integer> surfaceFloors=new HashMap<>();
+        int surfaceOmittedSections;
         final List<Long> fingerprintKeys;
         final Map<Long,byte[]> baselineFingerprints = new HashMap<>();
         int fingerprintBeforeCursor, fingerprintAfterCursor;
@@ -594,7 +641,7 @@ public final class WorldBridgeExport {
         boolean failed;
 
         Job(Minecraft mc, ClientLevel level, BlockPos min, BlockPos max, Path outDir, McblendConfig config,
-            String shotId, Object replayIdentity, Integer shotTick, TerrainLodPlan.Plan wide) throws IOException {
+            String shotId, Object replayIdentity, Integer shotTick, TerrainLodPlan.Plan wide,boolean surface) throws IOException {
             this.mc = mc;
             this.level = level;
             this.min = min;
@@ -603,6 +650,7 @@ public final class WorldBridgeExport {
             this.chunksDir = outDir.resolve("chunks");
             this.config = config;
             this.wide = wide;
+            this.surfaceMode=surface&&wide!=null;
             this.fingerprintKeys = wide!=null && shotId!=null ? TerrainFingerprint.withHalo(wide) : List.of();
             this.dispatcher = mc.getBlockRenderer();
             this.blockColors = mc.getBlockColors();
@@ -817,6 +865,43 @@ public final class WorldBridgeExport {
             }
         }
 
+        SurfaceEnvelope.Profile surfaceProfile(int cx,int cz) {
+            long key=TerrainLodPlan.key(cx,cz);
+            if(surfaceProfiles.containsKey(key))return surfaceProfiles.get(key);
+            var chunk=level.getChunkSource().getChunkNow(cx,cz);
+            if(chunk==null){surfaceProfiles.put(key,null);return null;}
+            int lowest=max.getY();boolean liquid=false;
+            BlockPos.MutableBlockPos pos=new BlockPos.MutableBlockPos();
+            for(int z=cz<<4;z<(cz<<4)+16;z++)for(int x=cx<<4;x<(cx<<4)+16;x++){
+                int height=chunk.getHeight(Heightmap.Types.MOTION_BLOCKING,x,z);
+                lowest=Math.min(lowest,height);
+                // Sample both height conventions; water/lava columns conservatively keep depth.
+                for(int y=Math.min(max.getY(),height);y>=Math.max(min.getY(),height-1);y--){
+                    pos.set(x,y,z);
+                    if(!chunk.getBlockState(pos).getFluidState().isEmpty())liquid=true;
+                }
+            }
+            var p=new SurfaceEnvelope.Profile(lowest,liquid);surfaceProfiles.put(key,p);return p;
+        }
+
+        int surfaceFloor(int cx,int cz) {
+            if(!surfaceMode)return min.getY()>>4;
+            long key=TerrainLodPlan.key(cx,cz);
+            return surfaceFloors.computeIfAbsent(key,k->SurfaceEnvelope.floorSection(cx,cz,min.getY(),max.getY(),this::surfaceProfile));
+        }
+
+        String initialSurfaceProblem(double x,double y,double z,String actor){
+            if(!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z))return null;
+            return surfaceOmitted(((int)Math.floor(x))>>4,((int)Math.floor(y))>>4,((int)Math.floor(z))>>4)
+                ?actor+" starts below the surface envelope. Choose Full/caves mode before exporting.":null;
+        }
+
+        boolean surfaceOmitted(int sx,int sy,int sz) {
+            if(!surfaceMode)return false;
+            var column=wide.columns().get(TerrainLodPlan.key(sx,sz));
+            return column!=null&&column.tier()==0&&SurfaceEnvelope.omitted(surfaceFloor(sx,sz),sy);
+        }
+
         boolean processNextSection() {
             int idx = cursor * 3;
             int sx = sectionCoords[idx], sy = sectionCoords[idx + 1], sz = sectionCoords[idx + 2];
@@ -832,6 +917,7 @@ public final class WorldBridgeExport {
                 }
                 return false;
             }
+            if(surfaceOmitted(sx,sy,sz)){surfaceOmittedSections++;return false;}
             if (wide != null && chunk.getSection(level.getSectionIndex(sy << 4)).hasOnlyAir()) {
                 empty++;
                 return false;
@@ -1189,7 +1275,7 @@ public final class WorldBridgeExport {
             int captured=wide.columns().size()-lostColumns.size();
             int unavailable=wide.requested()-captured;
             return "Full geometry: "+wide.detailed().size()+"/"+wide.requestedDetailedColumns()+" requested inner columns, radius "+wide.cutoff(0)
-                +", missing "+wide.unavailableDetailedColumns()+" unloaded; captured at full dimension height. Terrain coverage: "
+                +", missing "+wide.unavailableDetailedColumns()+" unloaded; "+(surfaceMode?"captured surface envelope ("+surfaceOmittedSections+" underground sections omitted)":"captured at full dimension height")+". Terrain coverage: "
                 + captured + "/" + wide.requested() + " requested columns, "
                 + unavailable + " omitted (unloaded " + (wide.requested()-wide.loaded())
                 + ", far budget " + wide.budgetOmitted() + ", lost " + lostColumns.size() + ").";
@@ -1207,7 +1293,8 @@ public final class WorldBridgeExport {
                 +"\"captured_columns\":"+(wide.columns().size()-lostColumns.size())+","
                 +"\"unloaded_columns\":"+(wide.requested()-wide.loaded())+",\"lost_columns\":"+lostColumns.size()+","
                 +"\"full_detail_radius_chunks\":"+wide.cutoff(0)+",\"full_detail_requested_columns\":"+wide.requestedDetailedColumns()+","
-                +"\"full_detail_unloaded_columns\":"+wide.unavailableDetailedColumns()+",\"full_height_geometry\":true,"
+                +"\"full_detail_unloaded_columns\":"+wide.unavailableDetailedColumns()+",\"full_height_geometry\":"+(!surfaceMode)+","
+                +"\"vertical_capture_mode\":\""+(surfaceMode?"surface":"full")+"\",\"surface_omitted_sections\":"+surfaceOmittedSections+","
                 +"\"budget_omitted_columns\":"+wide.budgetOmitted()+",\"detail_budget_demoted_columns\":"+wide.detailFallback()+","
                 +"\"y_min\":"+wide.minY()+",\"y_max\":"+wide.maxY()+","
                 +"\"max_detail_sections\":"+wide.settings().maxDetailSections()+",\"max_loaded_columns\":"+wide.settings().maxLoadedColumns()+","
@@ -1236,7 +1323,16 @@ public final class WorldBridgeExport {
                     }
                 }
             }
-            w.write("]},\n");
+            w.write("]");
+            if(surfaceMode){
+                w.write(",\"surface_floor_sections\":[");boolean firstFloor=true;
+                for(var col:wide.detailed()){
+                    if(!firstFloor)w.write(',');firstFloor=false;
+                    w.write("["+col.cx()+","+col.cz()+","+surfaceFloor(col.cx(),col.cz())+"]");
+                }
+                w.write("]");
+            }
+            w.write("},\n");
         }
 
 
@@ -1350,6 +1446,7 @@ public final class WorldBridgeExport {
                     + ",\"sections_written\":" + results.size()
                     + ",\"sections_empty\":" + empty
                     + ",\"sections_skipped\":" + skipped
+                    + ",\"sections_surface_omitted\":" + surfaceOmittedSections
                     + ",\"quads_total\":" + totalQuads
                     + ",\"fluid_quads\":" + fluidQuads
                     + ",\"export_seconds\":" + round3(seconds)

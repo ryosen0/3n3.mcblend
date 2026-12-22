@@ -1,0 +1,2 @@
+package net.minecraft.network;import java.nio.ByteBuffer;
+public class FriendlyByteBuf{private ByteBuffer b=ByteBuffer.allocate(64);public FriendlyByteBuf(Object ignored){}public FriendlyByteBuf clear(){b.clear();return this;}public int writerIndex(){return b.position();} public ByteBuffer nioBuffer(int start,int len){return ByteBuffer.wrap(b.array(),start,len);}public boolean release(){return true;}public void put(int i){b.putInt(i);}}
