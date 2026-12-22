@@ -1,0 +1,26 @@
+[
+  {
+    "tag": "v1.0.1-rc5",
+    "commit": "af52ad8e5ccc14c1683844ee87a88410c86df62a",
+    "run_id": 51098600946,
+    "mod": "0.8.4",
+    "addon": "1.9.3",
+    "bundle_id": 17562943009,
+    "bundle_digest": "185eb117e0e4428b48477ebaa6f75f87a7c80c749f765e163e809667e064aea9",
+    "components_id": 17563756966,
+    "components_digest": "49f5360c5812d0542fb0bb00a22cb06a044f49a4e2fa46172cb2502ae232ea0b",
+    "notes": "Native Flashback menu hooks observed; Java terrain planner, Fabric build and installer packaging passed CI. Complete live replay capture and rendering validation remains pending."
+  },
+  {
+    "tag": "v1.0.1-rc6",
+    "commit": "c534dd66300b1879d394f9313382ca65fa2d56f3",
+    "run_id": 51099629378,
+    "mod": "0.8.4",
+    "addon": "1.10.0",
+    "bundle_id": 17562579766,
+    "bundle_digest": "40d653565bc1a38a6b6e913417d8c23f357f39255b164b5cc1c24f62fd24cf40",
+    "components_id": 17564827283,
+    "components_digest": "2b2aae6eef5db1345bcb1b87c83f4f323bfd501f0eb03a03990ddcb9af21fcfc",
+    "notes": "Source-backed terrain regions and shared first-player origin. Native Blender 5.3.1 synthetic animation QA and archived replay import/EEVEE rendering passed. New live producer capture and complete v1.1 feature validation remain pending."
+  }
+]

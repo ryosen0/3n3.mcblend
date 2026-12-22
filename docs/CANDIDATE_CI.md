@@ -27,3 +27,17 @@ python3 tools/package_candidate.py
 ```
 
 When changing mod or add-on versions, update installer metadata checks alongside the source version. The packaging script refuses mismatched combinations. No install or release publishing is done by the workflow.
+
+## Approved prereleases
+
+A separate candidate-branch workflow reads `.github/prereleases.json`. Each
+entry explicitly pins the approved release tag, source commit, successful build
+run and the SHA-256 of each of its two CI artifacts. Publication validates both
+downloaded artifact archives and every installer/component checksum, and creates
+a **prerelease** without changing the latest stable release.
+
+Add entries only after the matching build and scoped QA are green. Do not reuse
+a release tag, modify the stable release, or add an untested candidate to the
+manifest. Existing prereleases are never overwritten. The release workflow uses
+the repository's normal GitHub Actions token with only contents-write and
+actions-read permissions; a repository policy denial stops publication.

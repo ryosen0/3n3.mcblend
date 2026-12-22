@@ -1,0 +1,35 @@
+name: Publish approved candidate prereleases
+
+on:
+  push:
+    branches: ['rc/v1.0.1']
+    paths:
+      - '.github/prereleases.json'
+      - '.github/workflows/publish-candidates.yml'
+      - 'tools/publish_candidates.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcblend-approved-candidate-publication
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'ryosen0/3n3.mcblend' && github.ref == 'refs/heads/rc/v1.0.1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Checkout reviewed publication manifest
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Publish explicitly approved exact candidates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/publish_candidates.py
