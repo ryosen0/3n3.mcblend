@@ -46,5 +46,17 @@
     "components_id": 17566058267,
     "components_digest": "db91dc1ce35d410007c95ec25768c214eeb65ef46f2d1a5df32e726cd46d9054",
     "notes": "Adds independent exact archive and coarse terrain previews, with reversible region restoration, explicit capture budgets and dynamic-column protection. Java/Fabric build, expanded planner tests and mocked Flashback lifecycle passed CI. Native Blender 5.3.1 controlled geometry and archived village restoration passed. New producer live replay capture and complete v1.1 integration still require validation."
+  },
+  {
+    "tag": "v1.1.0-rc1",
+    "commit": "6c3059c721f8d961e2581ed57e033b7dc7a21950",
+    "run_id": 51107351364,
+    "mod": "0.8.7",
+    "addon": "1.11.1",
+    "bundle_id": 17566663238,
+    "bundle_digest": "a64aa3369c712ea85bede6ebc34ae388d584bd3ff72d224e91c9bea8b667416c",
+    "components_id": 17567406792,
+    "components_digest": "165a344a989459aa8c362a20844386917eefdb47693fc3a2318585b803481768",
+    "notes": "Integrated v1.1 candidate: Surface/Full-caves capture, exact/proxy archive and region controls, first-player and explicit player origin, horizon styling, Smart Terrain optimized render copy and guided installation. Native isolated Surface32 MP4 replay passed on 0.8.6; the bounded 0.8.7 PNG guard, Full16 MP4 and injected owned-job abort passed in native Flashback. Blender 5.3.1 integrated live replay import, block timeline/held item, exact/proxy switching, real EEVEE renders and saved/reopened optimized copy passed. See docs/V1.1-VALIDATION.md for test scope, caveats and measured frame comparison. Actual deep-cave/ocean world fixtures and 64/128 production captures remain unverified. Camera hiding is experimental; no guaranteed speed gain."
   }
 ]
