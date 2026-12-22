@@ -199,6 +199,8 @@ def register():
     bpy.utils.register_class(IMPORT_SCENE_OT_worldbridge_camera)
     sidebar.register()
     skin_swap.register()
+    from . import horizon
+    horizon.register()
     bpy.types.TOPBAR_MT_file_import.append(menu_func_import)
 
 
@@ -209,6 +211,8 @@ def unregister():
     pack_swap.unregister()
     lookdev.unregister()
     bpy.types.TOPBAR_MT_file_import.remove(menu_func_import)
+    from . import horizon
+    horizon.unregister()
     skin_swap.unregister()
     sidebar.unregister()
     bpy.utils.unregister_class(IMPORT_SCENE_OT_worldbridge_camera)

@@ -1,3 +1,7 @@
+## Horizon (next development stage)
+- Add non-destructive adjustable atmosphere and water horizon styling with captured-edge validation and material/resource-pack inheritance.
+- Synthetic native Blender tests passed; actual captured ocean runtime remains pending.
+
 ## RC8 (development candidate)
 - Independent exact archive and coarse preview geometry; reversible per-region source/preview selection without discarding edits.
 - Explicit total/exact radius controls, source storage budget, protected changing columns, and guarded incomplete capture detection.

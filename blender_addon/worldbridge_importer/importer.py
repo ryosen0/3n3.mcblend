@@ -182,6 +182,8 @@ def import_manifest(manifest_path, scale=1.0, offset=(0.0, 0.0, 0.0), mode="CHUN
     total_quads = 0
     objects = []
     coverage = manifest.get("terrain_coverage")
+    from .horizon import cache_coverage
+    cache_coverage(collection, manifest)
     terrain_groups = {}
     if isinstance(coverage, dict) and coverage.get("mode") == "loaded_chunk_lod":
         for key in ("radius_chunks", "requested_columns", "loaded_columns", "captured_columns",

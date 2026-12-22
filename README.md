@@ -21,6 +21,7 @@ Experimental RC8 development build • Minecraft mod **0.8.6** and Blender add-o
 - Actual quad particles with sprite assets, transforms, color, transparency, and optional camera-facing behavior.
 - Original and replacement resource packs, animated texture metadata, offline-packed images, and reversible material changes.
 - Five editable look presets, camera effects, water controls, and optional animated environment-reference lighting.
+- Non-destructive horizon styling, adjustable atmosphere and ocean extension only from observed captured water edges. See [Horizon](docs/HORIZON.md).
 
 ## Tested compatibility
 
