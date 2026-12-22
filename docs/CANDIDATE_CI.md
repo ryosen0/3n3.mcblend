@@ -1,6 +1,6 @@
 # Candidate builds and Git workflow
 
-The stable v1.0 tag and main branch remain unchanged while experimental candidates are developed on `rc/v1.0.1`.
+The main branch tracks the newest stable release; older stable tags remain immutable. Experimental candidates are developed on a separate RC branch. v1.2 promotes the verified v1.1.0-rc3 components without rebuilding them.
 
 For each coherent feature or fix, make a small commit after the relevant source-level tests pass. Push only reviewed source and documentation. Never commit captured game assets, skins, replays, saves, logs, local configs, generated build outputs, API credentials or third-party JARs. The existing Gradle wrapper JAR is the sole committed build-tool executable.
 
@@ -13,7 +13,7 @@ A push to an `rc/*` branch starts the **Candidate build** workflow. It verifies 
 3. Under Artifacts, download `mcblend-candidate-<commit SHA>`. GitHub may require signing in. Unpack the outer artifact ZIP and the inner candidate archive.
 4. Close Minecraft and Blender; run INSTALL-MCBLEND.cmd or install the supplied mod and add-on manually in a separate test profile.
 
-Artifacts are retained for 30 days. Actions CI is not a replacement for live replay, rendering, installer and resource-pack regression checks on the supported local versions. The stable release is promoted separately after production validation.
+Artifacts are retained for 30 days. Actions CI is not a replacement for live replay, rendering, installer and resource-pack regression checks on the supported local versions. Stable releases are promoted separately after production validation.
 
 ## Local source check
 
@@ -26,7 +26,7 @@ python3 tools/build_blender_addon.py
 python3 tools/package_candidate.py
 ```
 
-When changing mod or add-on versions, update installer metadata checks alongside the source version. The packaging script refuses mismatched combinations. No install or release publishing is done by the workflow.
+When changing mod or add-on versions, update installer metadata checks alongside the source version. The packaging script refuses mismatched combinations. The candidate build workflow does not install or publish releases.
 
 ## Approved prereleases
 

@@ -1,4 +1,23 @@
-# v1.1.0-rc3
+# v1.2 — Stable release
+
+**Minecraft exporter 0.8.7 / Blender add-on 1.11.3**
+
+Promotes the verified v1.1.0-rc3 components after production-user acceptance.
+The mod and add-on binaries are byte-for-byte identical to the candidate.
+
+- One-button Flashback export with explicit start/end ticks and baseline validation.
+- Exact source archive (minimum 16 chunks), coarse preview tiers and editable region restoration.
+- Surface or Full/caves capture, shared player-foot origin, block changes and held-item fixes.
+- Skin hot swapping, texture-pack workflows, horizon styling and improved Blender controls.
+- Separate optimized render copies, optional experimental exact polygon reduction, and the revised Pocket 2012 look.
+- EEVEE remains unchanged. For faster rendering, consider 32 samples and 0.5 shadow resolution scale; compare your own frames.
+- Automated GitHub builds, integrity-checked installer bundle, and English documentation.
+
+See [native validation](docs/V1.1-VALIDATION.md), [geometry limits](docs/GREEDY_TERRAIN.md) and [Pocket 2012](docs/POCKET_2012.md). Deep caves, ocean fixtures, 64/128-chunk production captures and arbitrary resource packs are not universally validated. Camera FX is a separate project and is not included.
+
+## Development history
+
+## v1.1.0-rc3
 
 - Pocket 2012: optional reversible classic face shading, cooler sky and short distance haze, original captured water, no modern grain or ripples. See docs/POCKET_2012.md.
 - Minecraft producer 0.8.7 unchanged; Blender add-on 1.11.3. Visual approximation using existing textures, not historical assets.

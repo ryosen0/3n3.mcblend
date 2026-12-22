@@ -1,8 +1,8 @@
 # Getting started with 3n3.mcblend
 
-This integrated development candidate contains Minecraft exporter **0.8.7**
-and Blender add-on **1.11.3**. Candidate builds are experimental. Do not
-overwrite your existing project or a working game profile.
+Stable v1.2 contains Minecraft exporter **0.8.7** and Blender add-on
+**1.11.3**, promoted from the tested v1.1.0-rc3 components. Back up your
+existing projects and profiles before updating.
 
 ## 1. Install
 
@@ -10,8 +10,7 @@ Use Minecraft Java 1.21.11, Java 21, Fabric Loader 0.20.1 or newer,
 Fabric API 0.141.7+1.21.11 and Flashback 0.39.10. Blender 5.3.1 (EEVEE)
 is the supported test target; Render Optimization requires Blender 5.3+.
 
-1. Download the full candidate installer package from GitHub Releases or the
-   matching successful CI build. Extract the entire ZIP into a new folder.
+1. Download the full v1.2 installer package from GitHub Releases. Extract the entire ZIP into a new folder.
 2. Close Minecraft and Blender. Run `INSTALL-MCBLEND.cmd`, choose the desired
    Minecraft test profile's **mods** folder and Blender executable. The
    installer backs up old MCBlend components; it does not install Flashback.

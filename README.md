@@ -4,9 +4,9 @@
 
 3n3.mcblend captures the replay world's terrain, camera, entity geometry, props, animation tracks, and visual details, then imports them into Blender. Change the camera, lighting, texture packs, materials, and compositing without re-recording gameplay.
 
-Integrated v1.1 development candidate • Minecraft mod **0.8.7** and Blender add-on **1.11.3**. Candidate builds are not stable releases. See [migration and QA notes](docs/RESCUE.md).
+Stable release **v1.2** • Minecraft mod **0.8.7** and Blender add-on **1.11.3** (the tested v1.1.0-rc3 components). See [migration and QA notes](docs/RESCUE.md).
 
-[Previous release v1.0](https://github.com/ryosen0/3n3.mcblend/releases/tag/v1.0) · [Getting started](docs/GETTING_STARTED.md) · [v1.1 validation and limits](docs/V1.1-VALIDATION.md)
+[First public release v1.0](https://github.com/ryosen0/3n3.mcblend/releases/tag/v1.0) · [Getting started](docs/GETTING_STARTED.md) · [v1.1 validation and limits](docs/V1.1-VALIDATION.md)
 
 ## Features
 
@@ -37,7 +37,7 @@ Integrated v1.1 development candidate • Minecraft mod **0.8.7** and Blender ad
 
 ## Quick start
 
-1. Download the candidate bundle from the successful [GitHub Actions run](https://github.com/ryosen0/3n3.mcblend/actions/workflows/candidate.yml?query=branch%3Arc%2Fv1.0.1) and extract it in a new directory. Install Fabric API and Flashback 0.39.10 in the Minecraft 1.21.11 profile.
+1. Download [3n3.mcblend v1.2](https://github.com/ryosen0/3n3.mcblend/releases/tag/v1.2) (the full installer ZIP) and extract it in a new directory. Install Fabric API and Flashback 0.39.10 in the Minecraft 1.21.11 profile.
 2. Run the Windows installer, or copy the mod JAR into the profile's mods folder and install the add-on ZIP from Blender Preferences → Add-ons → Install from Disk.
 3. Open a replay in Flashback. Use I and O on the timeline to set explicit in/out points, then MCBlend → Export to Blender. Set the total and full-detail radii and export.
 4. After a successful validated capture, the manifest path is copied to the clipboard. For the manual workflow, see the full guide.
@@ -84,6 +84,6 @@ RC3 development candidate: see [frame-zero baseline fix and build instructions](
 
 RC4: [One-button native Flashback export](docs/RC4_ONE_BUTTON.md).
 
-RC5: [Full geometry, 16 chunks minimum](docs/RC5_WIDE_DETAIL.md). Native menu hooks were observed in Flashback; complete live replay QA is still pending.
+RC5: [Full geometry, 16 chunks minimum](docs/RC5_WIDE_DETAIL.md). This historical candidate was superseded by the native tests in [the validation report](docs/V1.1-VALIDATION.md).
 
 See [candidate CI and Git workflow](docs/CANDIDATE_CI.md).
