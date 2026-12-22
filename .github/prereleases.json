@@ -22,5 +22,17 @@
     "components_id": 17564827283,
     "components_digest": "2b2aae6eef5db1345bcb1b87c83f4f323bfd501f0eb03a03990ddcb9af21fcfc",
     "notes": "Source-backed terrain regions and shared first-player origin. Native Blender 5.3.1 synthetic animation QA and archived replay import/EEVEE rendering passed. New live producer capture and complete v1.1 feature validation remain pending."
+  },
+  {
+    "tag": "v1.0.1-rc7",
+    "commit": "98a8ce605430950f03b2a17b0d6e86da2daf8755",
+    "run_id": 51101151550,
+    "mod": "0.8.5",
+    "addon": "1.10.1",
+    "bundle_id": 17564942593,
+    "bundle_digest": "d9cc0ef731e8780a968d4b7507001272f8c74347cd2ffa5b783e895d08a3c269",
+    "components_id": 17565665786,
+    "components_digest": "cc33969f871b00302d0cd915ef1a0eee1518fe590a7544cd1d0d1e1e002f60e9",
+    "notes": "Adds conservative Surface and Full/caves capture with explicit vertical coverage. Native Java/Fabric compilation and CI packaging, terrain planner, surface envelope, and mocked Flashback export state-machine tests passed. New producer live Surface/Full replay, omission/timing comparison, cave abort runtime and complete v1.1 integration remain pending."
   }
 ]
